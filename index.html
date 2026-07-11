@@ -4,17 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Carta Registrada — Aguardando Resposta</title>
-
+ 
 <!-- Open Graph: só funciona se este arquivo ficar hospedado num link público (ex: Netlify, GitHub Pages) -->
 <meta property="og:title" content="📮 Carta registrada enviada para a Valentina">
 <meta property="og:description" content="Status: aguardando resposta há tempo demais. Toque para abrir a carta.">
 <meta property="og:type" content="website">
-
+ 
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📮</text></svg>">
-
+ 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Caveat:wght@500;600;700&display=swap" rel="stylesheet">
-
+ 
 <style>
   :root{
     --paper: #EFE6D5;
@@ -26,9 +26,9 @@
     --green: #3F5C4E;
     --line: rgba(30,58,95,0.18);
   }
-
+ 
   *{ box-sizing: border-box; }
-
+ 
   html, body{
     margin:0;
     padding:0;
@@ -38,19 +38,19 @@
     min-height: 100vh;
     overflow-x: hidden;
   }
-
+ 
   body{
     background-image:
       radial-gradient(circle at 15% 10%, rgba(30,58,95,0.05) 0, transparent 40%),
       radial-gradient(circle at 85% 90%, rgba(122,31,43,0.05) 0, transparent 40%);
   }
-
+ 
   .wrap{
     max-width: 640px;
     margin: 0 auto;
     padding: 32px 20px 80px;
   }
-
+ 
   /* ---------- HEADER / MASTHEAD ---------- */
   .masthead{
     text-align:center;
@@ -77,7 +77,7 @@
     font-size: 12px;
     color: rgba(30,58,95,0.65);
   }
-
+ 
   /* ---------- TRACKING CARD ---------- */
   .tracking{
     background: var(--paper-dark);
@@ -100,7 +100,7 @@
     letter-spacing: 2px;
     color: var(--stamp-red);
   }
-
+ 
   .timeline{
     margin-top: 18px;
     padding-top: 4px;
@@ -144,7 +144,7 @@
   .step .label b{ display:block; font-size:13.5px; }
   .step .label span{ font-size: 11px; opacity:0.55; }
   .step.pending .label b{ color: var(--stamp-red); }
-
+ 
   /* ---------- ENVELOPE ---------- */
   .stage{
     display:flex;
@@ -158,12 +158,12 @@
     text-transform: uppercase;
     color: rgba(30,58,95,0.55);
   }
-
+ 
   .envelope-holder{
     perspective: 1200px;
     width: min(88vw, 360px);
   }
-
+ 
   .envelope{
     position: relative;
     width: 100%;
@@ -175,7 +175,7 @@
     outline: 3px solid var(--ink);
     outline-offset: 6px;
   }
-
+ 
   .env-body{
     position:absolute; inset:0;
     background: #F4EEDF;
@@ -202,7 +202,7 @@
     border-color: transparent rgba(30,58,95,0.05) transparent transparent;
     width:50%; height:100%;
   }
-
+ 
   .addr{
     position:absolute;
     left: 14%;
@@ -222,7 +222,7 @@
     display:block;
     margin-bottom: 2px;
   }
-
+ 
   .stamp-mark{
     position:absolute;
     top: 10%;
@@ -245,7 +245,7 @@
     font-weight:600;
     line-height:1.3;
   }
-
+ 
   .letter-peek{
     position:absolute;
     top: -2%;
@@ -259,7 +259,7 @@
     transition: transform 0.7s cubic-bezier(.2,.9,.2,1.1);
     z-index: 1;
   }
-
+ 
   .env-flap{
     position:absolute;
     top:0; left:0; right:0;
@@ -273,7 +273,7 @@
     z-index: 3;
     box-shadow: 0 2px 6px rgba(30,58,95,0.1);
   }
-
+ 
   .wax{
     position:absolute;
     top: 46%;
@@ -296,7 +296,7 @@
     color: rgba(255,255,255,0.85);
     font-size: 20px;
   }
-
+ 
   /* open state */
   .envelope.open .env-flap{
     transform: rotateX(180deg);
@@ -308,14 +308,14 @@
   .envelope.open .letter-peek{
     transform: translateY(-34%);
   }
-
+ 
   .cta-text{
     font-size: 12px;
     color: var(--ink);
     opacity: 0.6;
     text-align:center;
   }
-
+ 
   /* ---------- OVERLAY / LETTER ---------- */
   .overlay{
     position: fixed; inset:0;
@@ -334,7 +334,7 @@
     opacity: 1;
     pointer-events: auto;
   }
-
+ 
   .letter-sheet{
     background: #FBF7EC;
     max-width: 480px;
@@ -351,7 +351,7 @@
   .overlay.show .letter-sheet{
     transform: translateY(0) scale(1);
   }
-
+ 
   .letter-sheet::before{
     content:'';
     position:absolute;
@@ -360,7 +360,7 @@
     background: repeating-linear-gradient(45deg, var(--stamp-red) 0 10px, var(--ink) 10px 20px);
     opacity: 0.85;
   }
-
+ 
   .close-btn{
     position:absolute;
     top: 14px; right: 14px;
@@ -375,7 +375,7 @@
     line-height:1;
   }
   .close-btn:hover{ background: var(--ink); color: var(--paper); }
-
+ 
   .letter-sheet h2{
     font-family:'Fraunces', serif;
     font-size: 26px;
@@ -383,7 +383,7 @@
     margin: 6px 0 18px;
     color: var(--stamp-red);
   }
-
+ 
   .letter-body{
     font-family: 'Caveat', cursive;
     font-size: 24px;
@@ -396,7 +396,7 @@
     font-size: 26px;
     text-align:right;
   }
-
+ 
   .seal-stamp{
     margin-top: 20px;
     display:flex;
@@ -412,7 +412,7 @@
     transform: rotate(-4deg);
     display:inline-block;
   }
-
+ 
   footer{
     text-align:center;
     margin-top: 40px;
@@ -420,7 +420,7 @@
     color: rgba(30,58,95,0.4);
     letter-spacing: 0.5px;
   }
-
+ 
   @media (prefers-reduced-motion: reduce){
     .env-flap, .letter-peek, .wax, .overlay, .letter-sheet, .step.pending .dot{
       transition: none !important;
@@ -430,20 +430,20 @@
 </style>
 </head>
 <body>
-
+ 
 <div class="wrap">
-
+ 
   <div class="masthead">
     <div class="eyebrow">Correios do Coração · Serviço Registrado</div>
     <h1>Aviso de Recebimento Pendente</h1>
     <div class="sub">Objeto enviado para: VALENTINA</div>
   </div>
-
+ 
   <div class="tracking">
     <div class="row"><span class="k">Nº de registro</span><span class="v code">BR 143 VAL PT</span></div>
     <div class="row"><span class="k">Remetente</span><span class="v">Alguém com muita saudade</span></div>
     <div class="row"><span class="k">Status atual</span><span class="v" style="color:var(--stamp-red)">AGUARDANDO RESPOSTA</span></div>
-
+ 
     <div class="timeline">
       <div class="step">
         <div class="dot"></div>
@@ -463,7 +463,7 @@
       </div>
     </div>
   </div>
-
+ 
   <div class="stage">
     <div class="hint">Toque na carta pra abrir</div>
     <div class="envelope-holder">
@@ -480,30 +480,30 @@
     </div>
     <div class="cta-text">lacre violado só conta se for por você</div>
   </div>
-
+ 
   <footer>ENTREGA CERTIFICADA · SEM REEMBOLSO EMOCIONAL POSSÍVEL</footer>
 </div>
-
+ 
 <div class="overlay" id="overlay">
   <div class="letter-sheet">
     <button class="close-btn" id="closeBtn" aria-label="Fechar carta">✕</button>
     <h2>Para a rainha surtada</h2>
     <div class="letter-body">
-      <p>Eu sei que exagerei nessa cena toda de carta registrada — mas é porque, ultimamente, esperar uma resposta sua tem sido tipo a minha missão diária dos correios. 📮</p>
-      <p>Antes de mais nada: eu te amo muito. Sério, muito mesmo. Você é a minha rainha surtada preferida e eu não trocaria essa loucura toda por nada.</p>
-      <p>Esse tempo que ficamos longe foi difícil, mais do que consigo colocar num cartão-postal pequeno. E o que eu mais quero, depois de tudo isso, é que a gente consiga passar por todas as nossas aprovações juntos... as fáceis e as complicadas. Sem se perder um do outro no caminho.</p>
-      <p>Espero, do fundo do coração, que isso não aconteça de novo.</p>
-      <p class="sign">Com saudades (e pouca paciência, mas muito amor) 💌</p>
+      <p>Sei que dei uma exagerada com aquela cena toda de carta registrada... mas é que, ultimamente, esperar uma resposta sua tem sido a minha missão diária dos correios. Fico na maior ansiedade aqui. 📮</p>
+      <p>Antes de mais nada: eu te amo muito. Sério, não tem nem tamanho. Você é a minha surtada preferida... e nem teria como existir outra, porque você é única para mim.</p>
+      <p>Esse tempo longe foi foda, doeu mais do que eu consigo colocar em palavras. Mas o que eu mais quero, depois de passar por isso tudo, é que a gente consiga encarar qualquer fase juntos... as fáceis e as complicadas. Sem soltar a mão um do outro no caminho.</p>
+      <p>Espero, de verdade, que a gente aprenda com isso e consiga se entender muito melhor daqui para frente.</p>
+      <p class="sign">Com saudades (e com aquela nossa paciência curta de sempre, mas com o maior amor do mundo) 💌</p>
     </div>
     <div class="seal-stamp"><span>ENTREGUE COM AMOR</span></div>
   </div>
 </div>
-
+ 
 <script>
   const envelope = document.getElementById('envelope');
   const overlay = document.getElementById('overlay');
   const closeBtn = document.getElementById('closeBtn');
-
+ 
   function openLetter(){
     envelope.classList.add('open');
     setTimeout(() => overlay.classList.add('show'), 550);
@@ -511,7 +511,7 @@
   function closeLetter(){
     overlay.classList.remove('show');
   }
-
+ 
   envelope.addEventListener('click', openLetter);
   envelope.addEventListener('keydown', (e) => {
     if(e.key === 'Enter' || e.key === ' '){
@@ -524,6 +524,6 @@
     if(e.target === overlay) closeLetter();
   });
 </script>
-
+ 
 </body>
 </html>
