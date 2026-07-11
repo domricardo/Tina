@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carta Registrada — Aguardando Resposta</title>
+
+<!-- Open Graph: só funciona se este arquivo ficar hospedado num link público (ex: Netlify, GitHub Pages) -->
+<meta property="og:title" content="📮 Carta registrada enviada para a Valentina">
+<meta property="og:description" content="Status: aguardando resposta há tempo demais. Toque para abrir a carta.">
+<meta property="og:type" content="website">
+
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📮</text></svg>">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Caveat:wght@500;600;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --paper: #EFE6D5;
+    --paper-dark: #E2D6BF;
+    --ink: #1E3A5F;
+    --stamp-red: #A6323A;
+    --wax: #7A1F2B;
+    --wax-dark: #5C1520;
+    --green: #3F5C4E;
+    --line: rgba(30,58,95,0.18);
+  }
+
+  *{ box-sizing: border-box; }
+
+  html, body{
+    margin:0;
+    padding:0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'IBM Plex Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body{
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(30,58,95,0.05) 0, transparent 40%),
+      radial-gradient(circle at 85% 90%, rgba(122,31,43,0.05) 0, transparent 40%);
+  }
+
+  .wrap{
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 32px 20px 80px;
+  }
+
+  /* ---------- HEADER / MASTHEAD ---------- */
+  .masthead{
+    text-align:center;
+    padding-bottom: 22px;
+    border-bottom: 2px solid var(--ink);
+    margin-bottom: 26px;
+  }
+  .masthead .eyebrow{
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--stamp-red);
+    font-weight: 600;
+  }
+  .masthead h1{
+    font-family:'Fraunces', serif;
+    font-optical-sizing: auto;
+    font-weight: 600;
+    font-size: clamp(28px, 6vw, 40px);
+    margin: 6px 0 4px;
+    letter-spacing: 0.5px;
+  }
+  .masthead .sub{
+    font-size: 12px;
+    color: rgba(30,58,95,0.65);
+  }
+
+  /* ---------- TRACKING CARD ---------- */
+  .tracking{
+    background: var(--paper-dark);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 20px 22px;
+    margin-bottom: 34px;
+  }
+  .tracking .row{
+    display:flex;
+    justify-content: space-between;
+    font-size: 12px;
+    margin-bottom: 4px;
+  }
+  .tracking .row .k{ opacity:0.6; }
+  .tracking .row .v{ font-weight:600; letter-spacing: 0.5px; }
+  .tracking .code{
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--stamp-red);
+  }
+
+  .timeline{
+    margin-top: 18px;
+    padding-top: 4px;
+  }
+  .step{
+    display:flex;
+    gap: 14px;
+    position: relative;
+    padding-bottom: 22px;
+  }
+  .step:last-child{ padding-bottom:0; }
+  .step::before{
+    content:'';
+    position:absolute;
+    left: 6px;
+    top: 16px;
+    bottom: -6px;
+    width: 2px;
+    background: var(--line);
+  }
+  .step:last-child::before{ display:none; }
+  .dot{
+    width: 13px; height:13px;
+    border-radius:50%;
+    border: 2px solid var(--green);
+    background: var(--paper-dark);
+    margin-top: 3px;
+    flex-shrink:0;
+    z-index:1;
+  }
+  .step.pending .dot{
+    border-color: var(--stamp-red);
+    background: var(--stamp-red);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse{
+    0%,100%{ box-shadow: 0 0 0 0 rgba(166,50,58,0.35); }
+    50%{ box-shadow: 0 0 0 6px rgba(166,50,58,0); }
+  }
+  .step .label{ font-size: 13.5px; line-height:1.5; }
+  .step .label b{ display:block; font-size:13.5px; }
+  .step .label span{ font-size: 11px; opacity:0.55; }
+  .step.pending .label b{ color: var(--stamp-red); }
+
+  /* ---------- ENVELOPE ---------- */
+  .stage{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap: 18px;
+  }
+  .hint{
+    font-size: 12px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: rgba(30,58,95,0.55);
+  }
+
+  .envelope-holder{
+    perspective: 1200px;
+    width: min(88vw, 360px);
+  }
+
+  .envelope{
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10.4;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .envelope:focus-visible{
+    outline: 3px solid var(--ink);
+    outline-offset: 6px;
+  }
+
+  .env-body{
+    position:absolute; inset:0;
+    background: #F4EEDF;
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 0 14px 28px rgba(30,58,95,0.18);
+    overflow:hidden;
+  }
+  .env-body::before{ /* left diagonal */
+    content:'';
+    position:absolute;
+    top:0; left:0;
+    border-style: solid;
+    border-width: 0 0 999px 999px;
+    border-color: transparent transparent rgba(30,58,95,0.05) transparent;
+    width:50%; height:100%;
+  }
+  .env-body::after{ /* right diagonal */
+    content:'';
+    position:absolute;
+    top:0; right:0;
+    border-style: solid;
+    border-width: 999px 999px 0 0;
+    border-color: transparent rgba(30,58,95,0.05) transparent transparent;
+    width:50%; height:100%;
+  }
+
+  .addr{
+    position:absolute;
+    left: 14%;
+    bottom: 16%;
+    font-family: 'Caveat', cursive;
+    font-size: 22px;
+    color: var(--ink);
+    line-height:1.15;
+    z-index:2;
+  }
+  .addr .to-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 9px;
+    letter-spacing:2px;
+    text-transform:uppercase;
+    opacity:0.5;
+    display:block;
+    margin-bottom: 2px;
+  }
+
+  .stamp-mark{
+    position:absolute;
+    top: 10%;
+    right: 8%;
+    width: 54px; height:54px;
+    border: 2px solid var(--stamp-red);
+    border-radius: 50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transform: rotate(-14deg);
+    opacity: 0.85;
+    z-index:2;
+  }
+  .stamp-mark span{
+    font-size: 8px;
+    letter-spacing: 1px;
+    text-align:center;
+    color: var(--stamp-red);
+    font-weight:600;
+    line-height:1.3;
+  }
+
+  .letter-peek{
+    position:absolute;
+    top: -2%;
+    left: 6%;
+    right: 6%;
+    height: 88%;
+    background: #FBF7EC;
+    border: 1.5px solid var(--ink);
+    border-radius: 2px;
+    transform: translateY(6%);
+    transition: transform 0.7s cubic-bezier(.2,.9,.2,1.1);
+    z-index: 1;
+  }
+
+  .env-flap{
+    position:absolute;
+    top:0; left:0; right:0;
+    height: 58%;
+    background: #E7DBC4;
+    border: 1.5px solid var(--ink);
+    border-bottom:none;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    transform-origin: top center;
+    transition: transform 0.6s cubic-bezier(.4,.1,.2,1);
+    z-index: 3;
+    box-shadow: 0 2px 6px rgba(30,58,95,0.1);
+  }
+
+  .wax{
+    position:absolute;
+    top: 46%;
+    left:50%;
+    width: 46px; height:46px;
+    background: radial-gradient(circle at 35% 30%, #9a3947, var(--wax) 60%, var(--wax-dark) 100%);
+    border-radius: 50%;
+    transform: translate(-50%,-50%);
+    box-shadow: 0 3px 6px rgba(0,0,0,0.35), inset 0 -3px 6px rgba(0,0,0,0.35);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index: 4;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  .wax::after{
+    content:'V';
+    font-family:'Fraunces', serif;
+    font-weight:700;
+    color: rgba(255,255,255,0.85);
+    font-size: 20px;
+  }
+
+  /* open state */
+  .envelope.open .env-flap{
+    transform: rotateX(180deg);
+  }
+  .envelope.open .wax{
+    opacity: 0;
+    transform: translate(-50%,-50%) scale(0.4);
+  }
+  .envelope.open .letter-peek{
+    transform: translateY(-34%);
+  }
+
+  .cta-text{
+    font-size: 12px;
+    color: var(--ink);
+    opacity: 0.6;
+    text-align:center;
+  }
+
+  /* ---------- OVERLAY / LETTER ---------- */
+  .overlay{
+    position: fixed; inset:0;
+    background: rgba(30,25,20,0.55);
+    backdrop-filter: blur(2px);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding: 24px;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  .overlay.show{
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .letter-sheet{
+    background: #FBF7EC;
+    max-width: 480px;
+    width: 100%;
+    max-height: 86vh;
+    overflow-y: auto;
+    border-radius: 3px;
+    padding: 40px 34px 34px;
+    position: relative;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.4);
+    transform: translateY(24px) scale(0.96);
+    transition: transform 0.45s cubic-bezier(.2,.8,.2,1.1);
+  }
+  .overlay.show .letter-sheet{
+    transform: translateY(0) scale(1);
+  }
+
+  .letter-sheet::before{
+    content:'';
+    position:absolute;
+    top:0; left:0; right:0;
+    height: 6px;
+    background: repeating-linear-gradient(45deg, var(--stamp-red) 0 10px, var(--ink) 10px 20px);
+    opacity: 0.85;
+  }
+
+  .close-btn{
+    position:absolute;
+    top: 14px; right: 14px;
+    background:none;
+    border: 1.5px solid var(--ink);
+    color: var(--ink);
+    width: 30px; height:30px;
+    border-radius: 50%;
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 14px;
+    cursor:pointer;
+    line-height:1;
+  }
+  .close-btn:hover{ background: var(--ink); color: var(--paper); }
+
+  .letter-sheet h2{
+    font-family:'Fraunces', serif;
+    font-size: 26px;
+    font-weight:600;
+    margin: 6px 0 18px;
+    color: var(--stamp-red);
+  }
+
+  .letter-body{
+    font-family: 'Caveat', cursive;
+    font-size: 24px;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  .letter-body p{ margin: 0 0 16px; }
+  .letter-body .sign{
+    margin-top: 22px;
+    font-size: 26px;
+    text-align:right;
+  }
+
+  .seal-stamp{
+    margin-top: 20px;
+    display:flex;
+    justify-content:flex-end;
+  }
+  .seal-stamp span{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    border: 1.5px solid var(--green);
+    color: var(--green);
+    padding: 5px 10px;
+    transform: rotate(-4deg);
+    display:inline-block;
+  }
+
+  footer{
+    text-align:center;
+    margin-top: 40px;
+    font-size: 10.5px;
+    color: rgba(30,58,95,0.4);
+    letter-spacing: 0.5px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .env-flap, .letter-peek, .wax, .overlay, .letter-sheet, .step.pending .dot{
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <div class="masthead">
+    <div class="eyebrow">Correios do Coração · Serviço Registrado</div>
+    <h1>Aviso de Recebimento Pendente</h1>
+    <div class="sub">Objeto enviado para: VALENTINA</div>
+  </div>
+
+  <div class="tracking">
+    <div class="row"><span class="k">Nº de registro</span><span class="v code">BR 143 VAL PT</span></div>
+    <div class="row"><span class="k">Remetente</span><span class="v">Alguém com muita saudade</span></div>
+    <div class="row"><span class="k">Status atual</span><span class="v" style="color:var(--stamp-red)">AGUARDANDO RESPOSTA</span></div>
+
+    <div class="timeline">
+      <div class="step">
+        <div class="dot"></div>
+        <div class="label"><b>Carta postada nos correios</b><span>Escrita com calma e uma birrinha</span></div>
+      </div>
+      <div class="step">
+        <div class="dot"></div>
+        <div class="label"><b>Em trânsito</b><span>A caminho do coração da Valentina</span></div>
+      </div>
+      <div class="step">
+        <div class="dot"></div>
+        <div class="label"><b>Tentativa de entrega</b><span>Entregue. Lida? Duvidoso.</span></div>
+      </div>
+      <div class="step pending">
+        <div class="dot"></div>
+        <div class="label"><b>Aguardando resposta há tempo demais</b><span>Status sem previsão de atualização</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="hint">Toque na carta pra abrir</div>
+    <div class="envelope-holder">
+      <div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Abrir carta registada">
+        <div class="letter-peek"></div>
+        <div class="env-body">
+          <div class="addr"><span class="to-label">Para</span>Valentina, a rainha surtada</div>
+        </div>
+        <div class="env-flap">
+          <div class="wax"></div>
+        </div>
+        <div class="stamp-mark"><span>CORREIOS<br>DO<br>CORAÇÃO</span></div>
+      </div>
+    </div>
+    <div class="cta-text">lacre violado só conta se for por você</div>
+  </div>
+
+  <footer>ENTREGA CERTIFICADA · SEM REEMBOLSO EMOCIONAL POSSÍVEL</footer>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="letter-sheet">
+    <button class="close-btn" id="closeBtn" aria-label="Fechar carta">✕</button>
+    <h2>Para a rainha surtada</h2>
+    <div class="letter-body">
+      <p>Eu sei que exagerei nessa cena toda de carta registrada — mas é porque, ultimamente, esperar uma resposta sua tem sido tipo a minha missão diária dos correios. 📮</p>
+      <p>Antes de mais nada: eu te amo muito. Sério, muito mesmo. Você é a minha rainha surtada preferida e eu não trocaria essa loucura toda por nada.</p>
+      <p>Esse tempo que ficamos longe foi difícil, mais do que consigo colocar num cartão-postal pequeno. E o que eu mais quero, depois de tudo isso, é que a gente consiga passar por todas as nossas "aprovações" juntos — as fáceis e as complicadas — sem se perder um do outro no caminho.</p>
+      <p>Espero, do fundo do coração, que isso não aconteça de novo.</p>
+      <p class="sign">Com saudades (e pouca paciência, mas muito amor) 💌</p>
+    </div>
+    <div class="seal-stamp"><span>ENTREGUE COM AMOR</span></div>
+  </div>
+</div>
+
+<script>
+  const envelope = document.getElementById('envelope');
+  const overlay = document.getElementById('overlay');
+  const closeBtn = document.getElementById('closeBtn');
+
+  function openLetter(){
+    envelope.classList.add('open');
+    setTimeout(() => overlay.classList.add('show'), 550);
+  }
+  function closeLetter(){
+    overlay.classList.remove('show');
+  }
+
+  envelope.addEventListener('click', openLetter);
+  envelope.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter' || e.key === ' '){
+      e.preventDefault();
+      openLetter();
+    }
+  });
+  closeBtn.addEventListener('click', closeLetter);
+  overlay.addEventListener('click', (e) => {
+    if(e.target === overlay) closeLetter();
+  });
+</script>
+
+</body>
+</html>
