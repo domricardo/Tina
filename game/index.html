@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<title>Rota Pesada — Truck Simulator</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="look-area"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="mission-bar"><div class="mt"></div><div class="mo"></div><div class="mstats"><span class="mtime">0:00</span><span class="mscore"></span></div></div>
+  <div id="nav"><div class="arr"><svg viewBox="0 0 24 24"><path d="M12 2l7 18-7-4-7 4z"/></svg></div><div class="nd">0 m</div><div class="nl"></div></div>
+  <canvas id="minimap"></canvas>
+  <canvas id="cluster"></canvas>
+  <div id="limit-sign">50</div>
+  <div id="toasts"></div>
+  <div id="hint" style="display:none"></div>
+  <div id="camname"></div>
+  <div id="fps"></div>
+</div>
+<div id="controls" class="hidden"></div>
+
+<!-- ============ LOADING ============ -->
+<div id="loading" class="screen show">
+  <div class="logo big"><span class="l1">ROTA</span><span class="l2">PESADA</span><small>TRUCK SIMULATOR</small></div>
+  <div class="loadbar"><i></i></div>
+  <div class="loadtxt">A preparar o mundo…</div>
+</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="screen">
+  <div class="menu-left">
+    <div class="logo"><span class="l1">ROTA</span><span class="l2">PESADA</span><small>TRUCK SIMULATOR</small></div>
+    <nav class="menu-btns">
+      <button class="mbtn primary" data-act="free"><svg viewBox="0 0 24 24"><path d="M3 14l2-6h9l3 4h3a1 1 0 011 1v3h-2a2 2 0 01-4 0H9a2 2 0 01-4 0H3z"/></svg><span>Modo Livre<small>Conduz por todo o mapa</small></span></button>
+      <button class="mbtn" data-act="missions"><svg viewBox="0 0 24 24"><path d="M5 3h2v18H5zm3 1h10l-2 4 2 4H8z"/></svg><span>Desafios<small>Treino, manobras e entregas</small></span></button>
+      <button class="mbtn" data-act="garage"><svg viewBox="0 0 24 24"><path d="M12 3l9 5v13h-4v-8H7v8H3V8z"/></svg><span>Garagem<small>Camiões e personalização</small></span></button>
+      <button class="mbtn" data-act="settings"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm8.5 4l2-1.6-2-3.5-2.4.9a7 7 0 00-2-1.2L15.7 4h-4l-.4 2.6a7 7 0 00-2 1.2l-2.4-.9-2 3.5 2 1.6a7 7 0 000 2.2l-2 1.6 2 3.5 2.4-.9a7 7 0 002 1.2l.4 2.6h4l.4-2.6a7 7 0 002-1.2l2.4.9 2-3.5-2-1.6a7 7 0 000-2.2z"/></svg><span>Definições<small>Gráficos, controlos e áudio</small></span></button>
+    </nav>
+  </div>
+  <div class="profile glass">
+    <div class="pf-row"><div class="lvl"><b id="pf-level">1</b><small>NÍVEL</small></div><div class="xpwrap"><div class="xpbar"><i id="pf-xp"></i></div><small id="pf-xptxt">0 / 600 XP</small></div></div>
+    <div class="pf-cr"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg><b id="pf-credits">0</b> €</div>
+    <div class="pf-truck"><small>CAMIÃO ATUAL</small><b id="pf-truck">—</b></div>
+    <div class="pf-stats" id="pf-stats"></div>
+  </div>
+  <div class="version">v1.0 • offline</div>
+</div>
+
+<!-- ============ FREE SETUP ============ -->
+<div id="free" class="screen">
+  <div class="topbar"><button class="back" data-act="back">‹</button><h2>Modo Livre</h2></div>
+  <div class="free-body">
+    <div class="glass card-col">
+      <h3>Local de partida</h3>
+      <div class="opts" id="free-loc"></div>
+    </div>
+    <div class="glass card-col">
+      <h3>Reboque</h3>
+      <div class="opts" id="free-trailer"></div>
+      <h3>Carga</h3>
+      <div class="opts" id="free-cargo"></div>
+    </div>
+    <div class="glass card-col info">
+      <h3>Ganhos</h3>
+      <p>Ganha <b>150 €</b> e <b>40 XP</b> por cada quilómetro conduzido. Multas por excesso de velocidade, semáforos vermelhos e colisões são descontadas.</p>
+      <p class="muted">Podes desengatar e engatar o reboque quando parado. Usa o botão de câmara para alternar vistas.</p>
+      <button class="cta" data-act="startFree">CONDUZIR</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MISSIONS ============ -->
+<div id="missions" class="screen">
+  <div class="topbar"><button class="back" data-act="back">‹</button><h2>Desafios</h2><div class="tabs" id="mtabs"></div><div class="stars-total" id="stars-total"></div></div>
+  <div class="mgrid" id="mgrid"></div>
+</div>
+<div id="brief" class="modal">
+  <div class="glass mbox">
+    <div class="b-cat" id="b-cat"></div>
+    <h2 id="b-title"></h2>
+    <p id="b-desc"></p>
+    <div class="b-info" id="b-info"></div>
+    <div class="b-btns"><button class="ghost" data-act="closeBrief">Voltar</button><button class="cta" data-act="startMission">INICIAR</button></div>
+  </div>
+</div>
+
+<!-- ============ GARAGE ============ -->
+<div id="garage" class="screen">
+  <div class="topbar"><button class="back" data-act="back">‹</button><h2>Garagem</h2><div class="pf-cr small"><b id="g-credits">0</b> €</div></div>
+  <div class="g-list" id="g-list"></div>
+  <div class="g-side glass">
+    <h3 id="g-name"></h3>
+    <div class="g-specs" id="g-specs"></div>
+    <h4>Pintura</h4>
+    <div class="swatches" id="g-paint"></div>
+    <h4>Acessórios</h4>
+    <div class="acc" id="g-acc"></div>
+    <button class="cta" id="g-action">SELECIONAR</button>
+  </div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="settings" class="screen">
+  <div class="topbar"><button class="back" data-act="back">‹</button><h2>Definições</h2></div>
+  <div class="set-body" id="set-body"></div>
+</div>
+
+<!-- ============ LAYOUT EDITOR ============ -->
+<div id="editor" class="hidden">
+  <div class="ed-bar glass">
+    <span id="ed-sel">Toca e arrasta um controlo</span>
+    <button data-act="edMinus">−</button><button data-act="edPlus">+</button>
+    <button data-act="edReset">Repor</button><button class="cta sm" data-act="edSave">Guardar</button>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="pause" class="modal">
+  <div class="glass mbox narrow">
+    <h2>Pausa</h2>
+    <div class="pause-info" id="pause-info"></div>
+    <button class="mbtn2" data-act="resume">Continuar</button>
+    <button class="mbtn2" data-act="restart">Reiniciar</button>
+    <button class="mbtn2" data-act="pauseSettings">Definições</button>
+    <button class="mbtn2" data-act="editLayout">Editar controlos</button>
+    <button class="mbtn2 danger" data-act="quit">Sair para o menu</button>
+  </div>
+</div>
+
+<!-- ============ RESULTS ============ -->
+<div id="results" class="modal">
+  <div class="glass mbox">
+    <div class="r-stars" id="r-stars"></div>
+    <h2 id="r-title"></h2>
+    <div class="r-sub" id="r-sub"></div>
+    <div class="r-rows" id="r-rows"></div>
+    <div class="r-reward" id="r-reward"></div>
+    <div class="b-btns"><button class="ghost" data-act="quit">Menu</button><button class="ghost" data-act="restart">Repetir</button><button class="cta" id="r-next" data-act="next">Seguinte</button></div>
+  </div>
+</div>
+
+<div id="rotate"><div><svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 012 2v16a2 2 0 01-2 2H7a2 2 0 01-2-2V4a2 2 0 012-2zm0 3v14h10V5z"/></svg><p>Roda o telemóvel para a horizontal</p></div></div>
+<script src="game.js"></script>
+</body>
+</html>

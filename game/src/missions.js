@@ -1,0 +1,393 @@
+// Missions/challenges: checkpoints, cones, parking zones, coupling, scoring & penalties.
+import * as THREE from 'three';
+import { makeOBB, obbCorners, pointInOBB, obbCircle, clamp, wrapAngle, DEG } from './util.js';
+
+const PI = Math.PI, H = PI / 2;
+// trailer docked with rear at (x, zRear-ish) helper: returns trailer-centre zone for heading h with rear point (rx, rz)
+function trailerZoneFromRear(rx, rz, h, w = 3.7, extra = 0.9) {
+  const L = 13.6;
+  return { x: rx + Math.sin(h) * L / 2, z: rz + Math.cos(h) * L / 2, h, w, l: L + extra, ref: 'trailer' };
+}
+function conesLine(x0, z0, x1, z1, step) {
+  const out = []; const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / step));
+  for (let i = 0; i <= n; i++) out.push([x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n]);
+  return out;
+}
+function corridor(cx, cz, h, w, l, step = 3, openFront = true, openBack = false) {
+  // cones around a rectangle centred at cx,cz with heading h (l along heading)
+  const s = Math.sin(h), c = Math.cos(h), sx = c, sz = -s;
+  const P = (a, b) => [cx + s * a + sx * b, cz + c * a + sz * b];
+  const out = [];
+  for (const side of [-1, 1]) { const [x0, z0] = P(-l / 2, side * w / 2), [x1, z1] = P(l / 2, side * w / 2); out.push(...conesLine(x0, z0, x1, z1, step)); }
+  if (!openBack) { const [x0, z0] = P(-l / 2, -w / 2), [x1, z1] = P(-l / 2, w / 2); out.push(...conesLine(x0, z0, x1, z1, 1.5).slice(1, -1)); }
+  if (!openFront) { const [x0, z0] = P(l / 2, -w / 2), [x1, z1] = P(l / 2, w / 2); out.push(...conesLine(x0, z0, x1, z1, 1.5).slice(1, -1)); }
+  return out;
+}
+
+export const MISSIONS = [
+  {
+    id: 'm1', cat: 'Treino', title: 'Primeiros Passos', level: 1, trailer: 'curtain', cargo: 4000,
+    desc: 'Aprende os comandos: passa pelas portas no Centro de Formação e pára na zona verde.',
+    spawn: { x: -70, z: -75, h: -H }, par: 150,
+    checkpoints: [[-150, -75], [-230, -110], [-300, -170], [-260, -250], [-170, -230]],
+    park: { x: -120, z: -180, h: H, w: 7, l: 24, ref: 'rig', tol: 25, brake: true },
+    reward: { xp: 300, cr: 1500 },
+  },
+  {
+    id: 'm2', cat: 'Treino', title: 'Slalom de Cones', level: 1, trailer: 'curtain', cargo: 6000,
+    desc: 'Contorna os cones em slalom sem lhes tocar. Cuidado com o corte de curva do reboque.',
+    spawn: { x: -390, z: -320, h: H }, par: 120,
+    cones: [-350, -315, -280, -245, -210, -175].flatMap(x => [[x, -320], [x, -320.9]]),
+    checkpoints: [[-350, -312], [-315, -328], [-280, -312], [-245, -328], [-210, -312], [-175, -328], [-140, -320]],
+    cpRadius: 4.5,
+    reward: { xp: 400, cr: 2000 },
+  },
+  {
+    id: 'm3', cat: 'Estacionamento', title: 'Estacionar de Frente', level: 1, trailer: 'curtain', cargo: 8000,
+    desc: 'Entra de frente no corredor de cones e pára com o conjunto completo dentro da zona.',
+    spawn: { x: -250, z: -70, h: PI }, par: 90,
+    cones: corridor(-250, -165, PI, 5.2, 24, 3, false, true),
+    park: { x: -250, z: -165, h: PI, w: 4.6, l: 23, ref: 'rig', tol: 10, brake: true },
+    reward: { xp: 450, cr: 2200 },
+  },
+  {
+    id: 'm4', cat: 'Marcha-atrás', title: 'Marcha-atrás em Linha Reta', level: 1, trailer: 'curtain', cargo: 8000,
+    desc: 'Recua o reboque pelo corredor de cones até à zona final. Usa os retrovisores!',
+    spawn: { x: -330, z: -110, h: 0 }, par: 120,
+    cones: corridor(-330, -150, 0, 4.4, 50, 3.2, true, false),
+    park: trailerZoneFromRear(-330, -174.5, 0, 3.6, 1.2),
+    reward: { xp: 500, cr: 2600 },
+  },
+  {
+    id: 'm5', cat: 'Marcha-atrás', title: 'Doca a 90°', level: 2, trailer: 'curtain', cargo: 12000,
+    desc: 'Manobra clássica: recua o reboque a 90° até encostar à doca 3 do Centro de Formação.',
+    spawn: { x: -300, z: -378, h: -H }, par: 180,
+    park: trailerZoneFromRear(-345, -411.6, 0),
+    dockHighlight: [-345, -412],
+    reward: { xp: 650, cr: 3500 },
+  },
+  {
+    id: 'm6', cat: 'Estacionamento', title: 'Estacionamento Paralelo', level: 2, trailer: 'curtain', cargo: 10000,
+    desc: 'Estaciona o conjunto em paralelo entre os cones. Exige precisão e paciência.',
+    spawn: { x: -150, z: -400, h: -H }, par: 200,
+    cones: [...corridor(-300, -405, H, 5.0, 27, 4, false, false).filter(([x, z]) => !(z > -403.5 && x > -312.5 && x < -287.5))],
+    park: { x: -300, z: -405, h: H, w: 4.6, l: 26.5, ref: 'rig', tol: 6, brake: true, anyDir: true },
+    reward: { xp: 700, cr: 3800 },
+  },
+  {
+    id: 'm7', cat: 'Treino', title: 'Engate de Reboque', level: 2, trailer: 'reefer', cargo: 14000, detached: { kx: -200, kz: -170, h: 0 },
+    desc: 'Recua o trator para debaixo do reboque frigorífico, engata-o e leva-o até à zona verde.',
+    spawn: { x: -200, z: -120, h: 0 }, par: 180,
+    park: { x: -120, z: -330, h: PI, w: 7, l: 24, ref: 'rig', tol: 20, brake: true },
+    reward: { xp: 600, cr: 3200 },
+  },
+  {
+    id: 'm8', cat: 'Marcha-atrás', title: 'Doca Apertada', level: 3, trailer: 'curtain', cargo: 16000,
+    desc: 'Zona Industrial: encosta o reboque à doca 4 do armazém norte, entre um reboque e barreiras.',
+    spawn: { x: 60, z: 202.5, h: H }, par: 200,
+    cones: conesLine(121.5, 299, 121.5, 280, 2.2),
+    park: trailerZoneFromRear(105, 299.6, PI),
+    rules: true,
+    reward: { xp: 800, cr: 4500 },
+  },
+  {
+    id: 'm9', cat: 'Entregas', title: 'Entrega Local', level: 3, trailer: 'container', cargo: 18000,
+    desc: 'Sai do Centro de Formação, atravessa a rotunda e entrega na doca 6 do armazém sul (Zona Industrial).',
+    spawn: { x: -242.5, z: -75, h: 0 }, par: 330, timeLimit: 720,
+    checkpoints: [[-242.5, -18], [-120, 2.5], [60, 2.5], [227.5, 50]],
+    park: trailerZoneFromRear(370, 80.4, 0),
+    rules: true,
+    reward: { xp: 1000, cr: 6000 },
+  },
+  {
+    id: 'm10', cat: 'Entregas', title: 'Volta ao Anel', level: 3, trailer: 'curtain', cargo: 20000,
+    desc: 'Completa uma volta à autoestrada circular dentro do tempo, sem danos e respeitando o limite.',
+    spawn: { x: 448.1, z: -260, h: 0 }, par: 200, timeLimit: 330,
+    checkpoints: [[448.1, 250], [250, 448.1], [-250, 448.1], [-448.1, 250], [-448.1, -250], [-250, -448.1], [250, -448.1], [448.1, -200]],
+    cpRadius: 8, rules: true,
+    reward: { xp: 900, cr: 5500 },
+  },
+  {
+    id: 'm11', cat: 'Entregas', title: 'Paragem de Camiões', level: 4, trailer: 'tanker', cargo: 22000,
+    desc: 'Leva a cisterna até à Paragem de Camiões e estaciona de marcha-atrás no lugar indicado.',
+    spawn: { x: 232.5, z: 150, h: PI }, par: 300, timeLimit: 720,
+    checkpoints: [[232.5, 30], [150, -2.5], [102.5, -32]],
+    park: trailerZoneFromRear(150 + 12.5 * 4.6, -54.8, PI, 3.7),
+    rules: true,
+    reward: { xp: 1100, cr: 7000 },
+  },
+  {
+    id: 'm12', cat: 'Entregas', title: 'Carga Pesada na Cidade', level: 4, trailer: 'container', cargo: 26000,
+    desc: 'Atravessa a cidade com 26 t: respeita os semáforos e o limite de 50 km/h até à zona de descarga.',
+    spawn: { x: -2.5, z: 60, h: 0 }, par: 260, timeLimit: 720,
+    checkpoints: [[-2.5, 140], [-80, 157.75], [-235, 157.75], [-312.25, 235]],
+    park: { x: -312.25, z: 385, h: 0, w: 5, l: 24, ref: 'rig', tol: 15, brake: true },
+    rules: true,
+    reward: { xp: 1200, cr: 8000 },
+  },
+  {
+    id: 'm13', cat: 'Marcha-atrás', title: 'Mestre da Marcha-atrás', level: 5, trailer: 'curtain', cargo: 12000,
+    desc: 'Percurso em S em marcha-atrás pelas portas de cones. O desafio final do Centro de Formação.',
+    spawn: { x: -110, z: -262, h: H }, par: 260,
+    reverseGates: true,
+    checkpoints: [[-150, -262], [-180, -256], [-210, -250], [-240, -256], [-270, -264]],
+    cpRadius: 4,
+    cones: [[-150, -262], [-180, -256], [-210, -250], [-240, -256], [-270, -264]].flatMap(([x, z]) => [[x, z - 4.2], [x, z + 4.2]]),
+    park: trailerZoneFromRear(-312, -266, H, 4.2, 1.6),
+    reward: { xp: 1500, cr: 10000 },
+  },
+];
+
+export function levelFromXp(xp) { let n = 1; while (xp >= 300 * n * (n + 1)) n++; return n; }
+export function xpForLevel(n) { return 300 * (n - 1) * n; }
+
+// ---------------------------------------------------------------- cones (instanced)
+export class Cones {
+  constructor(scene) {
+    const parts = [];
+    const add = (g, color) => { const c = new THREE.Color(color); const n = g.attributes.position.count; const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); parts.push(g.index ? g.toNonIndexed() : g); };
+    const base = new THREE.BoxGeometry(0.42, 0.04, 0.42); base.translate(0, 0.02, 0); add(base, 0x222222);
+    const c1 = new THREE.CylinderGeometry(0.14, 0.17, 0.2, 14); c1.translate(0, 0.14, 0); add(c1, 0xff5a00);
+    const c2 = new THREE.CylinderGeometry(0.105, 0.14, 0.17, 14); c2.translate(0, 0.325, 0); add(c2, 0xf2f2f2);
+    const c3 = new THREE.CylinderGeometry(0.03, 0.105, 0.33, 14); c3.translate(0, 0.575, 0); add(c3, 0xff5a00);
+    // merge manually
+    let total = 0; for (const p of parts) total += p.attributes.position.count;
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+    let o = 0; for (const p of parts) { pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); col.set(p.attributes.color.array, o * 3); o += p.attributes.position.count; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), 160);
+    this.mesh.count = 0; this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+    this.list = [];
+    this.d = new THREE.Object3D();
+  }
+  set(points) {
+    this.list = points.map(([x, z]) => ({ x, z, vx: 0, vz: 0, tilt: 0, rot: 0, spin: 0, hit: false, ax: 1, az: 0 }));
+    this.mesh.count = this.list.length;
+    this.list.forEach((c, i) => this.write(c, i));
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  write(c, i) {
+    const d = this.d;
+    d.position.set(c.x, 0, c.z);
+    d.rotation.set(0, 0, 0);
+    d.quaternion.setFromAxisAngle(new THREE.Vector3(c.ax, 0, c.az), c.tilt);
+    d.rotateY(c.rot);
+    if (c.tilt > 0.1) d.position.y = Math.sin(c.tilt) * 0.17;
+    d.updateMatrix();
+    this.mesh.setMatrixAt(i, d.matrix);
+  }
+  // returns number of newly hit cones
+  update(dt, obbs, vel) {
+    let hits = 0, dirty = false;
+    for (let i = 0; i < this.list.length; i++) {
+      const c = this.list[i];
+      if (!c.hit) {
+        for (const o of obbs) {
+          if (o && obbCircle(o, c.x, c.z, 0.22)) {
+            c.hit = true; hits++;
+            const sp = Math.max(2, Math.hypot(vel.x, vel.z) * 1.3);
+            const dx = c.x - o.x, dz = c.z - o.z, dl = Math.hypot(dx, dz) || 1;
+            c.vx = vel.x * 1.1 + dx / dl * sp * 0.4; c.vz = vel.z * 1.1 + dz / dl * sp * 0.4;
+            const vl = Math.hypot(c.vx, c.vz) || 1;
+            c.ax = c.vz / vl; c.az = -c.vx / vl;
+            c.spin = (Math.random() - 0.5) * 8;
+            break;
+          }
+        }
+      }
+      if (c.hit && (Math.abs(c.vx) + Math.abs(c.vz) > 0.01 || c.tilt < 1.5)) {
+        c.x += c.vx * dt; c.z += c.vz * dt;
+        const f = Math.max(0, 1 - dt * 2.5); c.vx *= f; c.vz *= f;
+        c.tilt = Math.min(PI / 2, c.tilt + dt * 6);
+        c.rot += c.spin * dt; c.spin *= f;
+        this.write(c, i); dirty = true;
+      }
+    }
+    if (dirty) this.mesh.instanceMatrix.needsUpdate = true;
+    return hits;
+  }
+  clear() { this.list = []; this.mesh.count = 0; }
+}
+
+// ---------------------------------------------------------------- visual markers
+function makeGate(r) {
+  const g = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x35d0ff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 4, 40, 1, true), ringMat);
+  cyl.position.y = 2; g.add(cyl);
+  const disk = new THREE.Mesh(new THREE.RingGeometry(r - 0.4, r, 40), new THREE.MeshBasicMaterial({ color: 0x35d0ff, transparent: true, opacity: 0.8, depthWrite: false }));
+  disk.rotation.x = -PI / 2; disk.position.y = 0.15; g.add(disk);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.6, 4), new THREE.MeshBasicMaterial({ color: 0x35d0ff, fog: false }));
+  arrow.rotation.x = PI; arrow.position.y = 7; g.add(arrow);
+  g.userData = { ringMat, arrow, disk };
+  return g;
+}
+function makeZone(z) {
+  const g = new THREE.Group();
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(z.w, z.l), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.22, depthWrite: false }));
+  fill.rotation.x = -PI / 2; fill.position.y = 0.14; g.add(fill);
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+  const lw = 0.22;
+  for (const [w, l, x, zz] of [[z.w, lw, 0, z.l / 2], [z.w, lw, 0, -z.l / 2], [lw, z.l, z.w / 2, 0], [lw, z.l, -z.w / 2, 0]]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), lineMat); m.rotation.x = -PI / 2; m.position.set(x, 0.15, zz); g.add(m);
+  }
+  // direction chevron (front of vehicle should point to +l/2)
+  if (!z.anyDir) {
+    const sh = new THREE.Shape(); sh.moveTo(0, 1.2); sh.lineTo(1.0, -0.2); sh.lineTo(0.5, -0.2); sh.lineTo(0, 0.5); sh.lineTo(-0.5, -0.2); sh.lineTo(-1.0, -0.2);
+    const ch = new THREE.Mesh(new THREE.ShapeGeometry(sh), lineMat); ch.rotation.x = -PI / 2; ch.position.set(0, 0.16, z.l / 2 - 2); g.add(ch);
+  }
+  // corner posts
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), lineMat); p.position.set(sx * z.w / 2, 0.8, sz * z.l / 2); g.add(p);
+  }
+  g.position.set(z.x, 0, z.z); g.rotation.y = z.h;
+  g.userData = { fill, lineMat };
+  return g;
+}
+
+// ---------------------------------------------------------------- mission run
+export class MissionRun {
+  constructor(def, game) {
+    this.def = def; this.game = game;
+    this.time = 0; this.cp = 0;
+    this.penalties = []; this.score = 1000;
+    this.state = 'running';
+    this.group = new THREE.Group();
+    game.scene.add(this.group);
+    this.gates = [];
+    const r = def.cpRadius || 6;
+    for (const [x, z] of def.checkpoints || []) {
+      const g = makeGate(r); g.position.set(x, 0, z); g.visible = false; this.group.add(g); this.gates.push(g);
+    }
+    if (def.park) { this.zoneObj = makeZone(def.park); this.group.add(this.zoneObj); this.zoneObj.visible = !(def.checkpoints && def.checkpoints.length); }
+    this.zoneOBB = def.park ? makeOBB(def.park.x, def.park.z, def.park.w / 2, def.park.l / 2, def.park.h) : null;
+    this.parkInfo = { inside: false, angleOk: false, offset: 0, angErr: 0 };
+    this.speedingT = 0; this.speedMsgT = 0;
+    this.coupled = !def.detached;
+    this.updateGateVis();
+  }
+  get target() {
+    if (!this.coupled && this.def.detached) return { x: this.def.detached.kx, z: this.def.detached.kz, label: 'Reboque' };
+    if (this.cp < this.gates.length) { const g = this.gates[this.cp]; return { x: g.position.x, z: g.position.z, label: 'Ponto ' + (this.cp + 1) + '/' + this.gates.length }; }
+    if (this.def.park) return { x: this.def.park.x, z: this.def.park.z, label: 'Destino' };
+    return null;
+  }
+  get objective() {
+    const d = this.def;
+    if (!this.coupled && d.detached) return 'Recua para debaixo do reboque e engata (botão ENGATAR)';
+    if (this.cp < this.gates.length) return d.reverseGates ? `Passa em marcha-atrás pelas portas (${this.cp}/${this.gates.length})` : `Passa pelos pontos de controlo (${this.cp}/${this.gates.length})`;
+    if (d.park) {
+      const p = this.parkInfo;
+      if (p.inside && p.angleOk) return d.park.brake !== false ? 'Perfeito! Aplica o travão de estacionamento (P)' : 'Perfeito! Pára o camião';
+      if (p.inside) return 'Endireita o conjunto dentro da zona';
+      return d.park.ref === 'trailer' ? 'Coloca o reboque dentro da zona marcada' : 'Estaciona o conjunto dentro da zona marcada';
+    }
+    return '';
+  }
+  updateGateVis() {
+    this.gates.forEach((g, i) => { g.visible = i === this.cp || i === this.cp + 1; g.userData.ringMat.opacity = i === this.cp ? 0.38 : 0.12; g.userData.arrow.visible = i === this.cp; });
+    if (this.zoneObj) this.zoneObj.visible = this.cp >= this.gates.length - 1 || this.gates.length === 0;
+  }
+  penalty(type, pts, msg) {
+    if (this.state !== 'running') return;
+    this.score -= pts;
+    const last = this.penalties.find(p => p.type === type);
+    if (last) { last.pts += pts; last.count++; } else this.penalties.push({ type, pts, msg, count: 1 });
+    this.game.hud.toast(`${msg}  −${pts}`, 'bad');
+    this.game.audio.penalty();
+  }
+  update(dt, phys) {
+    if (this.state !== 'running') return;
+    this.time += dt;
+    const d = this.def;
+    if (d.timeLimit && this.time > d.timeLimit) return this.fail('Tempo esgotado');
+    if (phys.damage >= 100) return this.fail('Camião destruído');
+    if (phys.trailerDamage >= 100) return this.fail('Carga destruída');
+    if (d.detached && !this.coupled) {
+      if (phys.trailer && phys.trailer.attached) { this.coupled = true; this.game.hud.toast('Reboque engatado!', 'good'); this.game.audio.checkpoint(); this.updateGateVis(); }
+      return;
+    }
+    if (!d.detached && phys.trailer && !phys.trailer.attached) return this.fail('Reboque desengatado');
+    // checkpoints
+    if (this.cp < this.gates.length) {
+      const g = this.gates[this.cp];
+      const r = d.cpRadius || 6;
+      let px, pz;
+      if (d.reverseGates) {
+        const t = phys.trailer;
+        px = t.kx - Math.sin(t.h) * 12; pz = t.kz - Math.cos(t.h) * 12;
+      } else { px = phys.x + Math.sin(phys.h) * (phys.L + 1); pz = phys.z + Math.cos(phys.h) * (phys.L + 1); }
+      if (Math.hypot(px - g.position.x, pz - g.position.z) < r) {
+        if (d.reverseGates && phys.v > 0.2) { /* must be reversing */ }
+        else {
+          this.cp++; this.game.audio.checkpoint();
+          this.game.hud.toast(this.cp < this.gates.length ? `Ponto ${this.cp}/${this.gates.length}` : (d.park ? 'Dirige-te ao destino' : 'Concluído!'), 'good');
+          this.updateGateVis();
+          if (this.cp >= this.gates.length && !d.park) return this.complete();
+        }
+      }
+      // animate
+      g.userData.arrow.position.y = 7 + Math.sin(this.time * 3) * 0.5;
+      g.userData.arrow.rotation.y += dt * 2;
+    }
+    // parking
+    if (d.park && this.cp >= this.gates.length) {
+      const z = d.park;
+      let obbs = [];
+      if (z.ref === 'trailer' && phys.trailer) obbs = [phys.trailer.obb({})];
+      else if (z.ref === 'tractor') obbs = [phys.tractorOBB({})];
+      else { obbs = [phys.tractorOBB({})]; if (phys.trailer && phys.trailer.attached) obbs.push(phys.trailer.obb({})); }
+      let inside = true;
+      for (const o of obbs) for (const [x, zz] of obbCorners(o)) if (!pointInOBB(this.zoneOBB, x, zz, 0.05)) inside = false;
+      const refH = z.ref === 'trailer' && phys.trailer ? phys.trailer.h : phys.h;
+      let angErr = Math.abs(wrapAngle(refH - z.h));
+      if (z.anyDir) angErr = Math.min(angErr, Math.abs(wrapAngle(refH - z.h - PI)));
+      if (z.ref === 'rig' && phys.trailer && phys.trailer.attached) angErr = Math.max(angErr, Math.abs(phys.articulation) * (z.tol > 15 ? 0 : 1));
+      const tol = (z.tol || 6) * DEG;
+      const ref = obbs[0];
+      const offset = Math.hypot(ref.x - z.x, ref.z - z.z);
+      this.parkInfo = { inside, angleOk: angErr < tol, offset, angErr };
+      const col = inside && angErr < tol ? 0x34c759 : inside ? 0xffcc00 : 0xff3b30;
+      this.zoneObj.userData.fill.material.color.setHex(col); this.zoneObj.userData.lineMat.color.setHex(col);
+      const stopped = Math.abs(phys.v) < 0.15;
+      const needBrake = z.brake !== false;
+      if (inside && angErr < tol && stopped && (!needBrake || phys.parking)) {
+        const pos = clamp(1 - offset / 1.5, 0, 1), ang = clamp(1 - angErr / tol, 0, 1);
+        const bonus = Math.round(150 * pos + 150 * ang);
+        this.precision = { bonus, offset, angErr };
+        this.complete();
+      }
+    }
+  }
+  complete() {
+    if (this.state !== 'running') return;
+    this.state = 'done';
+    this.finalize(true);
+  }
+  fail(reason) {
+    if (this.state !== 'running') return;
+    this.state = 'failed'; this.failReason = reason;
+    this.finalize(false);
+  }
+  finalize(success) {
+    const d = this.def, phys = this.game.phys;
+    const rows = [];
+    let score = 1000;
+    rows.push(['Base', 1000]);
+    for (const p of this.penalties) { rows.push([p.msg + (p.count > 1 ? ` ×${p.count}` : ''), -p.pts]); score -= p.pts; }
+    const dmg = Math.round((phys.damage + phys.trailerDamage) * 3);
+    if (dmg > 0) { rows.push(['Danos', -dmg]); score -= dmg; }
+    if (d.par && this.time > d.par) { const t = Math.min(300, Math.round((this.time - d.par) * 2)); rows.push(['Tempo extra', -t]); score -= t; }
+    else if (d.par && success) { const t = Math.round((d.par - this.time) * 1.5); rows.push(['Bónus de tempo', t]); score += t; }
+    if (this.precision && success) { rows.push(['Precisão de estacionamento', this.precision.bonus]); score += this.precision.bonus; }
+    score = Math.max(0, Math.round(score));
+    let stars = 0;
+    if (success) stars = score >= 1050 ? 3 : score >= 800 ? 2 : 1;
+    this.result = { success, score, stars, rows, time: this.time, reason: this.failReason };
+    this.game.onMissionEnd(this.result);
+  }
+  dispose() { this.game.scene.remove(this.group); this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+}
