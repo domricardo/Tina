@@ -84,8 +84,8 @@ function wheelGeoms(r, w, dual) {
   tire.rotateZ(Math.PI / 2);
   // tread grooves (slightly bigger thin rings)
   const parts = [norm(tire)];
-  for (const o of [-w * 0.3, 0, w * 0.3]) {
-    const t = new THREE.TorusGeometry(r - 0.005, 0.012, 4, 28); t.rotateY(Math.PI / 2); t.translate(o, 0, 0);
+  for (const o of [-w * 0.25, w * 0.25]) {
+    const t = new THREE.TorusGeometry(r - 0.005, 0.012, 3, 28); t.rotateY(Math.PI / 2); t.translate(o, 0, 0);
     parts.push(norm(t));
   }
   const tireG = mergeGeometries(parts);
@@ -111,18 +111,57 @@ function wheelGeoms(r, w, dual) {
   wheelCache[key] = { tire: tireG, rim: rimG, holes: mergeGeometries(holes), nuts: mergeGeometries(nuts) };
   return wheelCache[key];
 }
-function makeWheel(r, w, dual, chrome) {
-  const mm = sharedMaterials();
+// one material for every wheel: 4-swatch atlas (rubber, rim, chrome, dark rim) incl. roughness/metalness
+let wheelMat = null;
+function getWheelMat() {
+  if (wheelMat) return wheelMat;
+  const sw = [['#141414', 0.92, 0], ['#c9ccd0', 0.3, 0.85], ['#e6e8ea', 0.14, 1], ['#2a2c30', 0.45, 0.6]];
+  const mk = (fn) => { const c = document.createElement('canvas'); c.width = 4; c.height = 1; const x = c.getContext('2d');
+    sw.forEach((s, i) => { x.fillStyle = fn(s); x.fillRect(i, 0, 1, 1); });
+    const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
+  const col = mk(s => s[0]); col.colorSpace = THREE.SRGBColorSpace;
+  const rm = mk(s => `rgb(0,${Math.round(s[1] * 255)},${Math.round(s[2] * 255)})`);
+  wheelMat = new THREE.MeshStandardMaterial({ map: col, roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1 });
+  return wheelMat;
+}
+const wheelMerged = {};
+function wheelGeom(r, w, dual, chrome) {
+  const key = r + '_' + w + '_' + dual + '_' + chrome;
+  if (wheelMerged[key]) return wheelMerged[key];
   const g = wheelGeoms(r, w, dual);
-  const spin = new THREE.Group();
-  const add = (geo, mat, x) => { const m = new THREE.Mesh(geo, mat); m.position.x = x; m.castShadow = true; spin.add(m); };
+  const parts = [];
+  const put = (geo, slot, x) => {
+    const c = geo.clone(); c.translate(x, 0, 0);
+    const uv = new Float32Array(c.attributes.position.count * 2).fill(0.5);
+    for (let i = 0; i < uv.length; i += 2) uv[i] = (slot + 0.5) / 4;
+    c.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    for (const k of Object.keys(c.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') c.deleteAttribute(k);
+    parts.push(c.index ? c.toNonIndexed() : c);
+  };
   const offs = dual ? [-w * 0.52, w * 0.52] : [0];
-  for (const o of offs) {
-    add(g.tire, mm.rubber, o);
-    add(g.rim, chrome ? mm.chrome : mm.rim, o);
-    add(g.holes, mm.rimDark, o);
+  for (const o of offs) { put(g.tire, 0, o); put(g.rim, chrome ? 2 : 1, o); put(g.holes, 3, o); }
+  put(g.nuts, 2, 0);
+  return (wheelMerged[key] = mergeGeometries(parts, false));
+}
+function wheelGeomLow(r, w, dual) {
+  const key = 'low' + r + '_' + w + '_' + dual;
+  if (wheelMerged[key]) return wheelMerged[key];
+  const parts = [];
+  const put = (geo, slot, x) => {
+    geo.rotateZ(Math.PI / 2); geo.translate(x, 0, 0);
+    const c = norm(geo); const uv = c.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (slot + 0.5) / 4, 0.5);
+    parts.push(c);
+  };
+  for (const o of (dual ? [-w * 0.52, w * 0.52] : [0])) {
+    put(new THREE.CylinderGeometry(r, r, w, 14, 1), 0, o);
+    put(new THREE.CylinderGeometry(r * 0.6, r * 0.6, w + 0.012, 10, 1), 1, o);
   }
-  add(g.nuts, mm.chrome, 0);
+  return (wheelMerged[key] = mergeGeometries(parts, false));
+}
+function makeWheel(r, w, dual, chrome, lod) {
+  const spin = new THREE.Mesh(lod ? wheelGeomLow(r, w, dual) : wheelGeom(r, w, dual, chrome), getWheelMat());
+  spin.castShadow = true;
   const steer = new THREE.Group();
   steer.add(spin);
   steer.userData.spin = spin;
@@ -432,12 +471,12 @@ export function buildTractor(spec, custom = {}, opts = {}) {
   const chrome = acc.has('chrome');
   const wheelsF = [], wheelsR = [];
   for (const sx of [-1, 1]) {
-    const w = makeWheel(0.52, 0.32, false, chrome);
+    const w = makeWheel(0.52, 0.32, false, chrome, opts.lod);
     w.position.set(sx * (W / 2 - 0.2), 0.52, L);
     root.add(w); wheelsF.push(w);
   }
   for (const z of rearAxles) for (const sx of [-1, 1]) {
-    const w = makeWheel(0.52, 0.28, true, chrome);
+    const w = makeWheel(0.52, 0.28, true, chrome, opts.lod);
     w.position.set(sx * (W / 2 - 0.36), 0.52, z);
     root.add(w); wheelsR.push(w);
   }
@@ -566,7 +605,7 @@ export function buildTrailer(type, opts = {}) {
   // wheels (tri-axle, super singles)
   const wheels = [];
   for (const z of [-1.31, 0, 1.31]) for (const sx of [-1, 1]) {
-    const w = makeWheel(0.5, 0.4, false, false);
+    const w = makeWheel(0.5, 0.4, false, false, opts.lod);
     w.position.set(sx * (W / 2 - 0.32), 0.5, z);
     root.add(w); wheels.push(w);
   }

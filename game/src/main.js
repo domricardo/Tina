@@ -355,7 +355,7 @@ class Game {
       if (this.slowT > 1.5 && this.dynScale > 0.6) { this.dynScale = Math.max(0.6, this.dynScale - 0.1); this.applyPixelRatio(); this.slowT = 0; }
       if (this.fastT > 5 && this.dynScale < 1) { this.dynScale = Math.min(1, this.dynScale + 0.1); this.applyPixelRatio(); this.fastT = 0; }
     }
-    if (this.settings.showFps) $('#fps').textContent = Math.round(1000 / this.ft) + ' fps • ' + this.renderer.info.render.calls + ' dc';
+    if (this.settings.showFps) $('#fps').textContent = Math.round(1000 / this.ft) + ' fps • ' + (this.stats ? this.stats.calls + ' dc • ' + Math.round(this.stats.tris / 1000) + 'k tri' : '');
     else if ($('#fps').textContent) $('#fps').textContent = '';
 
     this.world.updateTrafficLights(this.time);
@@ -531,6 +531,7 @@ class Game {
       this.mirrors.render(this.scene, this.tm, q.mirrorEvery);
     }
     r.render(this.scene, this.camera);
+    this.stats = { calls: r.info.render.calls, tris: r.info.render.triangles };
     if (play && this.settings.hudMirrors && this.state !== 'results') {
       r.autoClear = false;
       r.clearDepth();
@@ -542,6 +543,7 @@ class Game {
 
 const game = new Game();
 window.__game = game;
+window.__MISSIONS = MISSIONS;
 game.init().catch(err => {
   console.error(err);
   const t = document.querySelector('.loadtxt');

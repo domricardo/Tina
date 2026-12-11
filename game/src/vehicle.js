@@ -264,13 +264,13 @@ export class TruckPhysics {
     // ---------- lateral (kinematic with grip limit)
     let k = Math.tan(this.steer) / this.L;
     k /= 1 + 0.0006 * nv * nv;
-    const maxLat = 0.58 * G;
+    const maxLat = 0.5 * G;
     const lat = nv * nv * Math.abs(k);
     this.skid = 0;
     if (lat > maxLat) {
       k = Math.sign(k) * maxLat / (nv * nv);
       this.skid = clamp((lat - maxLat) / maxLat, 0, 1);
-    } else if (lat > 0.45 * G) this.skid = (lat - 0.45 * G) / (0.13 * G) * 0.3;
+    } else if (lat > 0.38 * G) this.skid = (lat - 0.38 * G) / (0.12 * G) * 0.3;
     this.latAcc = nv * nv * k;
 
     const ds = nv * dt;

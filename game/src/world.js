@@ -177,6 +177,7 @@ export class World {
       emissive: std({ color: 0xffffff, emissive: 0xfff4d0, emissiveIntensity: 1.2, vertexColors: true }),
     };
     this.buildSky(timeOfDay);
+    this.gm = new Merger();
     this.buildGround();
     this.buildRoads();
     this.buildAreas();
@@ -190,6 +191,8 @@ export class World {
     this.buildTrafficLights();
     this.buildSigns();
     this.marks.build(this.scene, { cast: false });
+    this.gm.build(this.scene, { cast: false });
+    this.flushFrozen();
     // map bounds
     const B = 575;
     this.box(0, B + 5, 1200, 10); this.box(0, -B - 5, 1200, 10); this.box(B + 5, 0, 10, 1200); this.box(-B - 5, 0, 10, 1200);
@@ -334,9 +337,7 @@ export class World {
   // ---------------------------------------------------------------- roads
   addRoad(pts, width, mat, closed = false, texLen = 12, limit = 50) {
     const g = ribbon(pts, width, texLen, Y.road, closed);
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
-    this.scene.add(mesh);
+    this.gm.add(g, mat);
     this.mapRoads.push({ pts, width, closed });
     // paved mask
     const n = pts.length;
@@ -350,11 +351,10 @@ export class World {
       };
       this.markPaved(fn, Math.min(a[0], b[0]) - hw, Math.min(a[1], b[1]) - hw, Math.max(a[0], b[0]) + hw, Math.max(a[1], b[1]) + hw);
     }
-    return mesh;
   }
   addPatch(cx, cz, w, d) {
     const g = flatQuad(cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, Y.patch, 8);
-    const m = new THREE.Mesh(g, this.mats.patch); m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m);
+    this.gm.add(g, this.mats.patch);
     this.markPaved(() => true, cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2);
   }
   buildRoads() {
@@ -409,7 +409,7 @@ export class World {
   // ---------------------------------------------------------------- paved areas
   area(x0, z0, x1, z1, mat, type) {
     const g = flatQuad(x0, z0, x1, z1, Y.paved, mat === this.mats.concrete ? 8 : 10);
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m);
+    this.gm.add(g, mat);
     this.mapAreas.push({ x0, z0, x1, z1, type });
     this.markPaved(() => true, x0, z0, x1, z1);
   }
@@ -547,7 +547,6 @@ export class World {
   freeze(group) {
     // merge an object hierarchy into the static merger, preserving materials
     group.updateMatrixWorld(true);
-    const byMat = new Map();
     group.traverse(o => {
       if (!o.isMesh || !o.visible) return;
       let p = o.parent, vis = true; while (p) { if (!p.visible) vis = false; p = p.parent; }
@@ -556,24 +555,35 @@ export class World {
       for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       g.applyMatrix4(o.matrixWorld);
-      let a = byMat.get(o.material); if (!a) { a = []; byMat.set(o.material, a); } a.push(g);
+      if (!this.frozen) { this.frozen = new Map(); this.frozenMat = new Map(); }
+      const mt = o.material;
+      const key = [mt.type, mt.color && mt.color.getHex(), mt.emissive && mt.emissive.getHex(), mt.emissiveIntensity, mt.roughness, mt.metalness,
+        mt.map && (mt.map.userData.key || mt.map.uuid), mt.transparent, mt.opacity, mt.side, mt.alphaTest].join('|');
+      if (!this.frozenMat.has(key)) this.frozenMat.set(key, mt);
+      const mat = this.frozenMat.get(key);
+      let a = this.frozen.get(mat); if (!a) { a = []; this.frozen.set(mat, a); } a.push(g);
     });
-    for (const [mat, list] of byMat) {
+  }
+  flushFrozen() {
+    if (!this.frozen) return;
+    for (const [mat, list] of this.frozen) {
       const m = new THREE.Mesh(mergeGeometries(list, false), mat);
       m.castShadow = !mat.transparent; m.receiveShadow = true; m.matrixAutoUpdate = false;
       this.scene.add(m);
     }
+    this.frozen = null;
   }
   parkedRig(x, z, h, truckIdx, trailerType, color, withTractor = true) {
     const g = new THREE.Group();
-    const tr = buildTrailer(trailerType, { accent: color, containerColor: ['#1f5f9e', '#b33a2b', '#2f7d4a', '#d07a12'][Math.floor(this.rnd() * 4)] });
+    const tr = buildTrailer(trailerType, { accent: color, containerColor: ['#1f5f9e', '#b33a2b', '#2f7d4a', '#d07a12'][Math.floor(this.rnd() * 4)], lod: true });
     // trailer axle at kingpin - Lt
     tr.group.position.set(x - Math.sin(h) * 7.9, 0, z - Math.cos(h) * 7.9);
     tr.group.rotation.y = h;
     g.add(tr.group);
     if (withTractor) {
       const spec = TRUCKS[truckIdx % TRUCKS.length];
-      const tm = buildTractor(spec, { color }, { shadows: true });
+      const tm = buildTractor(spec, { color }, { shadows: true, lod: true });
+      if (tm.interior) tm.interior.visible = false;
       const hitch = spec.axles === 3 ? 0.15 : 0.35;
       tm.group.position.set(x - Math.sin(h) * hitch, 0, z - Math.cos(h) * hitch);
       tm.group.rotation.y = h;
@@ -860,8 +870,8 @@ export class World {
     const trunk = new THREE.CylinderGeometry(0.18, 0.28, 3, 6); trunk.translate(0, 1.5, 0);
     const crownA = mergeGeometries([
       (() => { const g = new THREE.IcosahedronGeometry(2.6, 1); g.translate(0, 4.8, 0); return g; })(),
-      (() => { const g = new THREE.IcosahedronGeometry(1.9, 1); g.translate(0.9, 6.2, 0.4); return g; })(),
-      (() => { const g = new THREE.IcosahedronGeometry(1.7, 1); g.translate(-0.8, 5.9, -0.6); return g; })(),
+      (() => { const g = new THREE.IcosahedronGeometry(1.9, 0); g.translate(0.9, 6.2, 0.4); return g; })(),
+      (() => { const g = new THREE.IcosahedronGeometry(1.7, 0); g.translate(-0.8, 5.9, -0.6); return g; })(),
     ].map(g => { g.deleteAttribute('uv'); return g; }));
     const pine = mergeGeometries([
       (() => { const g = new THREE.ConeGeometry(2.4, 4.5, 8); g.translate(0, 4.2, 0); return g; })(),
@@ -913,7 +923,7 @@ export class World {
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x2b2e33, metalness: 0.6, roughness: 0.4 });
     const mk = (c) => new THREE.MeshStandardMaterial({ color: 0x111111, emissive: c, emissiveIntensity: 0 });
     const lampG = new THREE.CylinderGeometry(0.13, 0.13, 0.08, 12); lampG.rotateX(Math.PI / 2);
-    const bm = new Merger();
+    const bm = new Merger(), lm = new Merger();
     this.lights = [];
     this.intersections.forEach(([cx, cz], idx) => {
       const L = {
@@ -930,16 +940,14 @@ export class World {
       ];
       for (const [px, pz, rot, axis] of corners) {
         bm.add(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 8), poleMat, 0xffffff, px, 1.8, pz);
-        const g = new THREE.Group(); g.position.set(px, 3.4, pz); g.rotation.y = rot;
-        const housing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.1, 0.3), poleMat); g.add(housing);
-        L.mats[axis].forEach((m, i) => { const l = new THREE.Mesh(lampG, m); l.position.set(0, 0.34 - i * 0.34, -0.17); g.add(l); });
-        // visor
-        this.scene.add(g);
+        bm.add(new THREE.BoxGeometry(0.42, 1.1, 0.3), poleMat, 0xffffff, px, 3.4, pz, 0, rot, 0);
+        const fx = -Math.sin(rot) * 0.17, fz = -Math.cos(rot) * 0.17;
+        L.mats[axis].forEach((m, i) => lm.add(lampG.clone(), m, 0xffffff, px + fx, 3.74 - i * 0.34, pz + fz, 0, rot, 0));
         this.circle(px, pz, 0.2, 'pole');
       }
       this.lights.push(L);
     });
-    bm.build(this.scene);
+    bm.build(this.scene); lm.build(this.scene, { cast: false });
   }
   updateTrafficLights(time) {
     for (const L of this.lights) {

@@ -197,7 +197,10 @@ export function buildTextures() {
 }
 
 // Trailer side art with company logo
+const sideCache = {};
 export function trailerSideTexture(base = '#f4f4f2', accent = '#c8102e', text = 'ROTA PESADA') {
+  const ck = base + accent + text;
+  if (sideCache[ck]) return sideCache[ck];
   const c = canvas(1024, 256), x = c.getContext('2d');
   x.fillStyle = base; x.fillRect(0, 0, 1024, 256);
   // curtain folds
@@ -215,7 +218,8 @@ export function trailerSideTexture(base = '#f4f4f2', accent = '#c8102e', text = 
   x.restore();
   for (let i = 0; i < 1024; i += 128) { x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(i, 0, 2, 256); }
   const t = toTex(c, false);
-  return t;
+  t.userData.key = ck;
+  return (sideCache[ck] = t);
 }
 
 export function plainTexture(color) {

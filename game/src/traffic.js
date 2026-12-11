@@ -5,7 +5,6 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { roundedRectPts, RING } from './world.js';
 import { makeOBB, mulberry32, clamp, wrapAngle } from './util.js';
-import { sharedMaterials } from './truckModel.js';
 
 class Lane {
   constructor(half, r, reverse) {
@@ -68,13 +67,33 @@ function carGeometry(kind) {
   add('red', new THREE.BoxGeometry(0.35, 0.12, 0.05), -0.6, kind === 'van' ? 0.9 : 0.85, -len / 2 - 0.01);
   add('dark', new THREE.BoxGeometry(1.84, 0.25, 0.2), 0, 0.42, len / 2 - 0.05);
   add('dark', new THREE.BoxGeometry(1.84, 0.25, 0.2), 0, 0.42, -len / 2 + 0.05);
-  const out = {};
-  for (const k in parts) {
-    for (const g of parts[k]) for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
-    out[k] = mergeGeometries(parts[k]);
+  for (const k in parts) for (const g of parts[k]) for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+  // one geometry per paint colour, uv pointing into the swatch atlas -> one draw call per car
+  const slot = { dark: 8, glass: 9, light: 10, red: 11 };
+  const byColor = [];
+  for (let ci = 0; ci < 8; ci++) {
+    const list = [];
+    for (const k in parts) for (const g of parts[k]) {
+      const c = g.clone(); const n = c.attributes.position.count;
+      const uv = new Float32Array(n * 2); const u = ((k === 'paint' ? ci : slot[k]) + 0.5) / 12;
+      for (let i = 0; i < n; i++) { uv[i * 2] = u; uv[i * 2 + 1] = 0.5; }
+      c.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); list.push(c);
+    }
+    byColor.push(mergeGeometries(list));
   }
-  out.len = len;
-  return out;
+  return { byColor, len };
+}
+const CAR_COLORS = ['#d0d3d6', '#1c1d20', '#8a1c1c', '#1f3f78', '#6f7377', '#f0f0f0', '#2c5f3a', '#b58a2a'];
+function carMaterial() {
+  // swatches: 8 paints, tyre, glass, headlight, taillight  (rgb, roughness, metalness, emissive)
+  const sw = CAR_COLORS.map(c => [c, 0.3, 0.6, '#000']).concat([['#141414', 0.9, 0, '#000'], ['#0d151c', 0.08, 0.7, '#000'], ['#f2f4f8', 0.2, 0.3, '#fff6e0'], ['#500000', 0.4, 0, '#ff1100']]);
+  const mk = (fn) => { const c = document.createElement('canvas'); c.width = 12; c.height = 1; const x = c.getContext('2d');
+    sw.forEach((s, i) => { x.fillStyle = fn(s); x.fillRect(i, 0, 1, 1); });
+    const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
+  const map = mk(s => s[0]); map.colorSpace = THREE.SRGBColorSpace;
+  const em = mk(s => s[3]); em.colorSpace = THREE.SRGBColorSpace;
+  const rm = mk(s => `rgb(0,${Math.round(s[1] * 255)},${Math.round(s[2] * 255)})`);
+  return new THREE.MeshStandardMaterial({ map, roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0.6 });
 }
 
 export class Traffic {
@@ -89,8 +108,7 @@ export class Traffic {
       new Lane(c + 1.9, r + 1.9, true), new Lane(c + 5.4, r + 5.4, true),
     ];
     this.geo = { car: carGeometry('car'), van: carGeometry('van') };
-    const mm = sharedMaterials();
-    this.mats = { dark: mm.rubber, glass: new THREE.MeshStandardMaterial({ color: 0x0d151c, metalness: 0.7, roughness: 0.08 }), light: mm.head, red: new THREE.MeshStandardMaterial({ color: 0x500000, emissive: 0xff1100, emissiveIntensity: 0.6 }) };
+    this.mat = carMaterial();
     this.colliders = [];
     this.tmp = { x: 0, z: 0, h: 0 };
   }
@@ -98,16 +116,11 @@ export class Traffic {
     for (const c of this.cars) this.group.remove(c.mesh);
     this.cars = []; this.colliders = [];
     const rnd = mulberry32(31);
-    const colors = [0xd0d3d6, 0x1c1d20, 0x8a1c1c, 0x1f3f78, 0x6f7377, 0xf0f0f0, 0x2c5f3a, 0xb58a2a];
     for (let i = 0; i < n; i++) {
       const lane = this.lanes[i % 4];
       const kind = rnd() < 0.25 ? 'van' : 'car';
       const g = this.geo[kind];
-      const mesh = new THREE.Group();
-      const paint = new THREE.MeshStandardMaterial({ color: colors[Math.floor(rnd() * colors.length)], metalness: 0.6, roughness: 0.3 });
-      for (const [k, mat] of [['paint', paint], ['dark', this.mats.dark], ['glass', this.mats.glass], ['light', this.mats.light], ['red', this.mats.red]]) {
-        const m = new THREE.Mesh(g[k], mat); m.castShadow = k === 'paint'; mesh.add(m);
-      }
+      const mesh = new THREE.Mesh(g.byColor[Math.floor(rnd() * 8)], this.mat); mesh.castShadow = true;
       this.group.add(mesh);
       const car = {
         lane, s: (i / n) * lane.length + rnd() * 30, v: 20, v0: (kind === 'van' ? 21 : 23) + rnd() * 4,
