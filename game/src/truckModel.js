@@ -207,14 +207,15 @@ export function drawGauges(ctx, s) {
   ctx.font = '700 26px sans-serif'; ctx.fillStyle = '#7fd0ff';
   ctx.fillText(Math.round(s.speed), 256, 128);
   ctx.font = '600 12px sans-serif'; ctx.fillStyle = '#8a96a3';
-  ctx.fillText(s.auto ? 'AUTO' : 'MANUAL', 256, 152);
+  ctx.fillText(s.auto ? 'AUTO' : 'MANUAL', 256, 146);
+  if (s.air !== undefined) { ctx.fillStyle = s.air < 5.5 ? '#ff3b30' : '#8fe3a0'; ctx.font = '700 13px sans-serif'; ctx.fillText('AR ' + s.air.toFixed(1) + ' bar', 256, 162); }
   // warning lights
   const lamp = (x, y, on, col, txt) => { ctx.fillStyle = on ? col : '#1d232a'; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); ctx.fillStyle = on ? '#000' : '#39424c'; ctx.font = '700 10px sans-serif'; ctx.fillText(txt, x, y + 1); };
   lamp(226, 180, s.parking, '#ff3b30', 'P');
   lamp(256, 180, s.lights, '#34c759', 'L');
   lamp(286, 180, s.retarder > 0, '#0a84ff', 'R');
   lamp(226, 206, s.blinkL, '#34c759', '<');
-  lamp(256, 206, s.damage > 30, '#ffcc00', '!');
+  lamp(256, 206, s.damage > 30 || s.engineOn === false || (s.air !== undefined && s.air < 5.5), '#ff3b30', '!');
   lamp(286, 206, s.blinkR, '#34c759', '>');
 }
 
@@ -493,7 +494,7 @@ export function updateTractorVisual(tm, phys, time) {
   tm.pivot.rotation.x = phys.pitch;
   for (const w of tm.wheelsF) { w.rotation.y = phys.steer; w.userData.spin.rotation.x = phys.wheelRotF; }
   for (const w of tm.wheelsR) w.userData.spin.rotation.x = phys.wheelRotR;
-  tm.steering.rotation.z = phys.steer * 14;
+  tm.steering.rotation.z = phys.wheelVis !== undefined ? phys.wheelVis : phys.steer * 14;
   const braking = phys.brake > 0.05 || (phys.v === 0 && phys.parking);
   tm.lights.brakeMat.emissiveIntensity = braking ? 2.2 : (phys.lights ? 0.6 : 0.15);
   tm.lights.revMat.emissiveIntensity = phys.gear < 0 || phys.driveMode === 'R' ? 2 : 0;
@@ -518,11 +519,13 @@ export function buildTrailer(type, opts = {}) {
   B.box(mm.grey, 1.6, 0.06, 1.8, 0, floorY - 0.1, Lt);
   B.cyl(mm.steel, 0.045, 0.045, 0.12, 0, floorY - 0.17, Lt, 'y', 10);
   // landing gear
+  const legs = new THREE.Group();
   for (const sx of [-1, 1]) {
-    B.box(mm.grey, 0.14, floorY - 0.15, 0.14, sx * 0.95, (floorY + 0.15) / 2, Lt - 1.4);
-    B.box(mm.grey, 0.3, 0.06, 0.3, sx * 0.95, 0.06, Lt - 1.4);
+    B.box(mm.grey, 0.16, floorY - 0.6, 0.16, sx * 0.95, (floorY + 0.6) / 2 - 0.05, Lt - 1.4);
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.62, 0.11), mm.chassis); inner.position.set(sx * 0.95, 0.37, Lt - 1.4); legs.add(inner);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.3), mm.grey); foot.position.set(sx * 0.95, 0.06, Lt - 1.4); legs.add(foot);
   }
-  B.box(mm.grey, 1.9, 0.06, 0.06, 0, 0.6, Lt - 1.4);
+  B.box(mm.grey, 1.9, 0.06, 0.06, 0, 0.75, Lt - 1.4);
   B.box(mm.dark, 0.08, 0.08, 0.3, 1.0, 0.95, Lt - 1.4);
   // side underrun guards
   for (const sx of [-1, 1]) {
@@ -609,11 +612,13 @@ export function buildTrailer(type, opts = {}) {
     w.position.set(sx * (W / 2 - 0.32), 0.5, z);
     root.add(w); wheels.push(w);
   }
-  return { group: root, wheels, lights, Lt };
+  root.add(legs);
+  return { group: root, wheels, lights, Lt, legs };
 }
 
 export function updateTrailerVisual(tm, tr, phys, time) {
   for (const w of tm.wheels) w.userData.spin.rotation.x = tr.wheelRot;
+  if (tm.legs) tm.legs.position.y = (tr.legsT === undefined ? 1 : tr.legsT) * 0.42;
   if (!phys) return;
   const attached = tr.attached;
   const braking = attached && (phys.brake > 0.05 || (phys.v === 0 && phys.parking));

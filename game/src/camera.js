@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { clamp, damp, dampAngle, wrapAngle } from './util.js';
 
 export const CAM_MODES = ['cockpit', 'chase', 'near', 'top', 'reverse', 'cinematic'];
-export const CAM_NAMES = { cockpit: 'Cabine', chase: 'Exterior', near: 'Próxima', top: 'Vista aérea', reverse: 'Câmara traseira', cinematic: 'Cinemática' };
+export const CAM_NAMES = { cockpit: 'Cabine', chase: 'Exterior', near: 'Próxima', top: 'Vista aérea', reverse: 'Câmara traseira', cinematic: 'Cinemática', goal: 'Sair e ver' };
 
 export class CameraRig {
   constructor(camera) {
     this.cam = camera;
     this.mode = 'chase';
     this.yaw = 0; this.pitch = 0; // user look offsets
-    this.dist = { chase: 24, near: 13, top: 34 };
+    this.dist = { chase: 24, near: 13, top: 34, goal: 11 };
     this.pos = new THREE.Vector3(0, 10, -20);
     this.look = new THREE.Vector3();
     this.idle = 0;
@@ -31,7 +31,7 @@ export class CameraRig {
     this.yaw -= look.dx * sens; this.pitch -= look.dy * sens * 0.8;
     look.dx = 0; look.dy = 0;
     if (look.zoom) {
-      if (this.dist[this.mode] !== undefined) this.dist[this.mode] = clamp(this.dist[this.mode] * (1 + look.zoom * 0.08), this.mode === 'top' ? 20 : 7, this.mode === 'top' ? 90 : 45);
+      if (this.dist[this.mode] !== undefined) this.dist[this.mode] = clamp(this.dist[this.mode] * (1 + look.zoom * 0.08), this.mode === 'top' ? 20 : this.mode === 'goal' ? 3 : 7, this.mode === 'top' ? 90 : this.mode === 'goal' ? 25 : 45);
       look.zoom = 0;
     }
     const h = phys.h, sx = Math.sin(h), cz = Math.cos(h);
@@ -44,10 +44,13 @@ export class CameraRig {
       // head position in body frame
       tm.body.updateWorldMatrix(true, false);
       const e = tm.eye;
-      this._v.set(e.x, e.y, e.z).applyMatrix4(tm.body.matrixWorld);
+      // lean out of the driver's window when looking hard left (to see along the trailer)
+      const lean = clamp((this.yaw - 0.9) / 0.7, 0, 1);
+      this.leanS = damp(this.leanS || 0, lean, 6, dt);
+      this._v.set(e.x + this.leanS * 0.5, e.y + this.leanS * 0.05, e.z - this.leanS * 0.15).applyMatrix4(tm.body.matrixWorld);
       // auto look into turns / when reversing look at mirror side
       if (this.idle > 2.5 && !look.active) { this.yaw = damp(this.yaw, -phys.steer * 0.6 * clamp(Math.abs(phys.v) / 3, 0.3, 1), 3, dt); this.pitch = damp(this.pitch, 0, 3, dt); }
-      this.yaw = clamp(this.yaw, -2.3, 2.3); this.pitch = clamp(this.pitch, -0.9, 0.6);
+      this.yaw = clamp(this.yaw, -2.3, 2.6); this.pitch = clamp(this.pitch, -0.9, 0.6);
       cam.position.copy(this._v);
       // head bob from road
       const yawW = h + this.yaw;
@@ -69,7 +72,7 @@ export class CameraRig {
       const elev = (this.mode === 'chase' ? 0.26 : 0.42) + this.pitch;
       const cx = t && this.mode === 'chase' ? (phys.x + t.kx) / 2 - Math.sin(t.h) * 2 : phys.x + sx * 2.5;
       const czz = t && this.mode === 'chase' ? (phys.z + t.kz) / 2 - Math.cos(t.h) * 2 : phys.z + cz * 2.5;
-      target.set(cx, 2.4, czz);
+      target.set(cx, 2.4 + (phys.y || 0), czz);
       const desired = this._w.set(target.x + Math.sin(yaw) * Math.cos(elev) * d, target.y + Math.sin(elev) * d + 1.5, target.z + Math.cos(yaw) * Math.cos(elev) * d);
       if (snap) this.pos.copy(desired); else this.pos.lerp(desired, 1 - Math.exp(-8 * dt));
       this.pos.y = Math.max(0.6, this.pos.y);
@@ -77,6 +80,17 @@ export class CameraRig {
       if (snap) this.look.copy(target); else this.look.lerp(target, 1 - Math.exp(-10 * dt));
       cam.lookAt(this.look);
       cam.fov = 60;
+    } else if (this.mode === 'goal') {
+      // "get out and look": standing next to the rig at eye height, orbit around the trailer rear
+      let px, pz;
+      if (t) { px = t.kx - Math.sin(t.h) * 10; pz = t.kz - Math.cos(t.h) * 10; } else { px = phys.x - sx * 1.5; pz = phys.z - cz * 1.5; }
+      if (snap) { this.yaw = 0; this.pitch = 0; this.dist.goal = 11; }
+      const d = this.dist.goal || 11;
+      const yaw = (t ? t.h : h) + Math.PI * 0.75 + this.yaw;
+      cam.position.set(px + Math.sin(yaw) * d, 1.7, pz + Math.cos(yaw) * d);
+      this.pitch = clamp(this.pitch, -0.6, 0.4);
+      cam.lookAt(px, 1.0 + this.pitch * 4, pz);
+      cam.fov = 62;
     } else if (this.mode === 'top') {
       const cx = t ? (phys.x + t.ax) / 2 : phys.x, czz = t ? (phys.z + t.az) / 2 : phys.z;
       this.yaw = this.idle > 3 ? damp(this.yaw, 0, 1.5, dt) : this.yaw;

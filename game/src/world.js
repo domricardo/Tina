@@ -25,6 +25,14 @@ function prep(g, color) {
   n.setAttribute('color', new THREE.BufferAttribute(ca, 3));
   return n;
 }
+// smooth ramp profile: cosine up-slope, flat top, cosine down-slope (max grade ~16%)
+function rampProfile(r, sd) {
+  if (sd < r.up) return r.H * (0.5 - 0.5 * Math.cos(Math.PI * sd / r.up));
+  if (sd < r.up + r.top) return r.H;
+  const u = (sd - r.up - r.top) / r.down;
+  return u >= 1 ? 0 : r.H * (0.5 + 0.5 * Math.cos(Math.PI * u));
+}
+function rampGrade(r, sd) { const e = 0.2; return (rampProfile(r, sd + e) - rampProfile(r, sd - e)) / (2 * e); }
 class Merger {
   constructor() { this.map = new Map(); }
   add(g, mat, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -117,7 +125,7 @@ export class World {
     this.renderer = renderer;
     this.scene = scene;
     this.grid = new SpatialGrid(24);
-    this.mapRoads = []; this.mapAreas = []; this.mapBuildings = []; this.mapMarks = [];
+    this.ramps = []; this.mapRoads = []; this.mapAreas = []; this.mapBuildings = []; this.mapMarks = [];
     this.lights = []; // traffic light intersections
     this.paved = new Uint8Array(600 * 600); // 2 m cells over [-600,600]
     this.rnd = mulberry32(1234);
@@ -138,6 +146,83 @@ export class World {
       const x = i * 2 - 599, z = j * 2 - 599;
       if (fn(x, z)) this.paved[j * 600 + i] = 1;
     }
+  }
+  // ---------------------------------------------------------------- terrain height (training ramps)
+  heightAt(x, z) {
+    for (const r of this.ramps) {
+      if (Math.abs(x - r.x) > r.w / 2) continue;
+      const sd = (r.z0 - z);
+      if (sd <= 0 || sd >= r.total) continue;
+      return rampProfile(r, sd);
+    }
+    return 0;
+  }
+  buildRamps() {
+    const M = this.mats;
+    const r = { x: -66, z0: -150, w: 8, up: 30, top: 34, down: 30, H: 3 };
+    r.total = r.up + r.top + r.down;
+    this.ramps = [r];
+    const pos = [], uv = [], idx = [];
+    const n = Math.round(r.total);
+    // top surface + side walls as one strip mesh
+    for (let i = 0; i <= n; i++) {
+      const sd = i * r.total / n, h = rampProfile(r, sd) + 0.04, z = r.z0 - sd;
+      pos.push(r.x - r.w / 2, h, z, r.x + r.w / 2, h, z);
+      uv.push(0, sd / 4, r.w / 4, sd / 4);
+    }
+    for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const top = new THREE.BufferGeometry();
+    top.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    top.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    top.setIndex(idx); top.computeVertexNormals();
+    const tm = new THREE.Mesh(top, new THREE.MeshStandardMaterial({ map: getTex('concrete'), roughness: 0.95, color: 0xd8d4cc }));
+    tm.receiveShadow = true; tm.castShadow = true; tm.matrixAutoUpdate = false; this.scene.add(tm);
+    // side walls + parapets
+    const bm = new Merger();
+    for (let i = 0; i < n; i++) {
+      const s0 = i * r.total / n, s1 = (i + 1) * r.total / n, sm = (s0 + s1) / 2;
+      const h = rampProfile(r, sm);
+      if (h < 0.05) continue;
+      for (const sx of [-1, 1]) {
+        bm.add(new THREE.BoxGeometry(0.3, h + 0.04, s1 - s0 + 0.02), M.wall, 0xc9c4ba, r.x + sx * (r.w / 2 + 0.15), (h + 0.04) / 2, r.z0 - sm);
+        if (h > 0.6) bm.add(new THREE.BoxGeometry(0.3, 0.55, s1 - s0 + 0.02), M.paint, (i % 4 < 2) ? 0xc8102e : 0xf2f2f2, r.x + sx * (r.w / 2 + 0.15), h + 0.3, r.z0 - sm);
+      }
+    }
+    // hill-start stop line on the up slope
+    const sl = 17, hs = rampProfile(r, sl);
+    bm.add(new THREE.BoxGeometry(r.w - 0.4, 0.02, 0.4), M.paint, 0xffcc00, r.x, hs + 0.06, r.z0 - sl, -Math.atan(rampGrade(r, sl)), 0, 0);
+    bm.build(this.scene);
+    for (const sx of [-1, 1]) this.box(r.x + sx * (r.w / 2 + 0.15), r.z0 - r.total / 2, 0.3, r.total - 4, 0, 'barrier');
+    r.stopS = sl;
+  }
+  // nearest two-way road centre-line distances (for lane-discipline checks)
+  roadDistances(x, z) {
+    let d1 = 1e9, w1 = 0, i1 = -1, d2 = 1e9;
+    this.mapRoads.forEach((r, ri) => {
+      if (r.oneWay) return;
+      const P = r.pts, n = P.length;
+      let best = 1e9;
+      for (let i = 0; i < (r.closed ? n : n - 1); i++) {
+        const a = P[i], b = P[(i + 1) % n];
+        const dx = b[0] - a[0], dz = b[1] - a[1];
+        const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        const d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+        if (d < best) best = d;
+      }
+      if (best < d1) { d2 = d1; d1 = best; w1 = r.width; i1 = ri; } else if (best < d2) d2 = best;
+    });
+    return { d1, w1, i1, d2 };
+  }
+  roadDistTo(ri, x, z) {
+    const r = this.mapRoads[ri], P = r.pts, n = P.length;
+    let best = 1e9;
+    for (let i = 0; i < (r.closed ? n : n - 1); i++) {
+      const a = P[i], b = P[(i + 1) % n];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+    }
+    return best;
   }
   isPaved(x, z) {
     const i = Math.floor((x + 600) / 2), j = Math.floor((z + 600) / 2);
@@ -185,6 +270,7 @@ export class World {
     this.buildIndustrial();
     this.buildTruckStop();
     this.buildTrainingYard();
+    this.buildRamps();
     this.buildRoundabout();
     this.buildProps();
     this.buildVegetation();
@@ -746,7 +832,7 @@ export class World {
     const pts = circlePts(0, 0, 22, 72);
     const g = ribbon(pts, 12, 12, Y.road + 0.005, true);
     const m = new THREE.Mesh(g, M.roundabout); m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m);
-    this.mapRoads.push({ pts, width: 12, closed: true });
+    this.mapRoads.push({ pts, width: 12, closed: true, oneWay: true });
     this.markPaved((x, z) => { const r = Math.hypot(x, z); return r > 15 && r < 29; }, -30, -30, 30, 30);
     const bm = new Merger();
     // island: curb ring + grass + monument

@@ -57,6 +57,11 @@ class Game {
     this.audio.setVolumes({ master: S.volMaster, engine: S.volEngine, ambient: S.volAmbient });
     this.controls = new Controls($('#controls'), S);
     if (this.save.layout) this.controls.setLayout(this.save.layout);
+    this.controls.mirrorHit = (x, y) => (this.state === 'playing' && this.settings.hudMirrors) ? this.mirrors.hit(x, y) : null;
+    this.controls.onMirrorDrag = (side, dx, dy) => this.mirrors.drag(side, dx, dy);
+    this.controls.onMirrorDragEnd = () => { this.settings.mirrorAdj = JSON.parse(JSON.stringify(this.mirrors.adj)); writeSave(this.save); };
+    this.mirrors.setAdjust(S.mirrorAdj);
+    this.mirrors.follow = !!S.mirrorFollow;
     this.hud = new HUD(this);
     this.hud.buildMap(this.world);
     this.ui = new UI(this);
@@ -94,6 +99,10 @@ class Game {
     p.setAuto(this.settings.transmission === 'auto');
     p.reset(spawn.x, spawn.z, spawn.h);
     p.parking = true;
+    p.realistic = this.settings.sim === 'real';
+    p.creep = true;
+    p.clutchManual = !!this.settings.clutch;
+    p.heightAt = (x, z) => this.world.heightAt(x, z);
     if (p.auto) { p.driveMode = 'D'; p.gear = p.startGear(); }
     this.custom = custom;
     this.tm = buildTractor(spec, custom, { mirrorTex: this.mirrors.textures });
@@ -103,10 +112,17 @@ class Game {
       const tr = new TrailerState(TRAILERS[trailerType], cargo);
       this.trm = buildTrailer(trailerType, { accent: custom.color || spec.color });
       this.scene.add(this.trm.group);
-      if (detached) { tr.setPose(detached.kx, detached.kz, detached.h); p.trailer = tr; tr.attached = false; this.dynStatic = tr.staticColliders(); }
+      if (detached) { tr.setPose(detached.kx, detached.kz, detached.h); p.trailer = tr; tr.attached = false; tr.lines = false; tr.legsUp = false; tr.legsT = 0; tr.legsTarget = 0; this.dynStatic = tr.staticColliders(); }
       else p.attachTrailer(tr, true);
       if (p.auto) { p.gear = p.startGear(); }
     }
+    p.configureSRT();
+    if (p.realistic) {
+      // real start-up: engine off, neutral, air pressure still building
+      p.engineOn = false; p.rpm = 0; p.air = 4.4; p.gear = 0; p.driveMode = 'N';
+    }
+    this.tm.group.rotation.order = 'YXZ';
+    if (this.trm) this.trm.group.rotation.order = 'YXZ';
     this.syncVisual(0);
   }
   disposeObj(o) {
@@ -115,14 +131,29 @@ class Game {
     });
   }
   syncVisual(dt) {
-    const p = this.phys, tm = this.tm;
-    tm.group.position.set(p.x, 0, p.z);
-    tm.group.rotation.y = p.h;
+    const p = this.phys, tm = this.tm, W = this.world;
+    const sh = Math.sin(p.h), ch = Math.cos(p.h);
+    const hR = W.heightAt(p.x, p.z), hF = W.heightAt(p.x + sh * p.L, p.z + ch * p.L);
+    let px = p.x, py = hR, pz = p.z, rz = 0;
+    if (p.rollVis > 0) {
+      const side = p.rollSide || 1, rv = p.rollVis, ox = side * 1.25 * (Math.cos(rv) - 1);
+      px += ch * ox; pz -= sh * ox; py += 1.25 * Math.sin(rv); rz = side * rv;
+    }
+    p.y = hR;
+    tm.group.position.set(px, py, pz);
+    tm.group.rotation.set(-Math.atan((hF - hR) / p.L), p.h, rz);
+    p.wheelVis = (p.steer / p.maxSteer) * this.controls.wheelLock();
     updateTractorVisual(tm, p, this.time);
     if (this.trm && p.trailer) {
       const t = p.trailer;
-      this.trm.group.position.set(t.ax, 0, t.az);
-      this.trm.group.rotation.y = t.h;
+      const hA = W.heightAt(t.ax, t.az), hK = t.attached ? hR + (hF - hR) * (p.hitch / p.L) : W.heightAt(t.kx, t.kz);
+      let tx = t.ax, ty = hA, tz = t.az, trz = 0;
+      if (p.rollVis > 0 && t.attached) {
+        const side = p.rollSide || 1, rv = p.rollVis * 0.95, ox = side * 1.27 * (Math.cos(rv) - 1);
+        tx += Math.cos(t.h) * ox; tz -= Math.sin(t.h) * ox; ty += 1.27 * Math.sin(rv); trz = side * rv;
+      }
+      this.trm.group.position.set(tx, ty, tz);
+      this.trm.group.rotation.set(-Math.atan((hK - hA) / t.Lt), t.h, trz);
       updateTrailerVisual(this.trm, t, p, this.time);
     }
   }
@@ -156,7 +187,14 @@ class Game {
     $('#controls').classList.remove('hidden');
     this.hud.setMission(title);
     this.hud.resize();
-    this.rig.setMode(this.settings.camera === 'cockpit' ? 'cockpit' : 'chase');
+    this.camAllowed = (this.mission && this.mission.def.exam && this.settings.examCockpit !== false) ? ['cockpit'] : null;
+    this.rig.setMode(this.camAllowed || this.settings.camera === 'cockpit' ? 'cockpit' : 'chase');
+    this.goalView = false;
+    this.rulesState = null;
+    this.controls.showGoal(!!(this.free || (this.mission && this.mission.def.goals !== undefined)));
+    this.controls.showEngine(this.phys.realistic);
+    const noMap = !!(this.mission && this.mission.def.exam && !this.mission.def.road && this.settings.examCockpit !== false);
+    $('#minimap').style.display = noMap ? 'none' : ''; $('#nav').style.visibility = noMap ? 'hidden' : '';
     this.traffic.clearAround(this.phys.x, this.phys.z, 80);
     this.applyTraffic();
     this.traffic.clearAround(this.phys.x, this.phys.z, 80);
@@ -165,7 +203,7 @@ class Game {
     this.redPrev = null; this.speedT = 0; this.speedNext = 0; this.jackT = 0;
     this.blinkSteerPeak = 0;
     this.controls.showCouple(null);
-    this.hud.toast(this.mission ? 'Solta o travão de estacionamento (P) para começar' : 'Bom trabalho na estrada!', 'good');
+    this.hud.toast(this.phys.realistic ? 'Liga o motor (CHAVE), espera pela pressão do ar e solta o travão (P)' : (this.mission ? 'Solta o travão de estacionamento (P) para começar' : 'Bom trabalho na estrada!'), 'good');
     this.showCamName();
   }
   restart() {
@@ -382,23 +420,34 @@ class Game {
   updatePlay(dt) {
     const p = this.phys, c = this.controls, S = this.settings;
     const ending = this.state === 'ending';
-    const inp = c.update(dt);
+    const inp = c.update(dt, p.v);
     const e = c.consume();
     if (!ending) this.handleEdges(e);
-    // hints
-    if (p.parking && inp.throttle > 0.1) this.hud.hint('Solta o travão de estacionamento (P)');
-    else if (p.gear === 0 && inp.throttle > 0.1) this.hud.hint(p.auto ? 'Seleciona D ou R (setas de mudança)' : 'Engrena uma mudança (seta para cima)');
-    else if (p.canCouple()) this.hud.hint('Alinhado! Toca em ENGATAR');
-    else this.hud.hint(null);
-    this.controls.showCouple(p.canCouple() ? 'couple' : (p.trailer && p.trailer.attached && Math.abs(p.v) < 0.3 && p.parking && !this.mission ? 'decouple' : null));
+    const t = p.trailer;
+    // hints (start-up procedure first)
+    let hint = null;
+    if (this.goalView) hint = 'Vista exterior (sair e ver) — toca em VER para voltar à cabine';
+    else if (p.rolledOver) hint = 'CAPOTAMENTO!';
+    else if (!p.engineOn && p.cranking <= 0) hint = p.stalled ? 'O motor foi abaixo! Embraiagem em baixo e liga o motor (CHAVE)' : 'Liga o motor (botão CHAVE)';
+    else if (p.realistic && p.parking && p.air < 5.2) hint = `A encher o ar: ${p.air.toFixed(1)} bar (mín. 5,2 para soltar o travão)`;
+    else if (p.trailerLocked && inp.throttle > 0.2) hint = 'Reboque travado: liga as linhas de ar do reboque';
+    else if (t && t.attached && t.legsT < 0.95 && inp.throttle > 0.2) hint = 'Sobe os apoios do reboque antes de andar!';
+    else if (p.parking && inp.throttle > 0.1) hint = 'Solta o travão de estacionamento (P)';
+    else if (p.gear === 0 && inp.throttle > 0.1) hint = p.auto ? 'Seleciona D ou R (setas de mudança)' : (p.clutchManual ? 'Carrega na embraiagem e engrena uma mudança' : 'Engrena uma mudança (seta para cima)');
+    else if (p.canCouple()) hint = 'Alinhado! Toca em ENGATAR';
+    else if (p.realistic && p.rollRisk > 0.8 && Math.abs(p.v) > 3) hint = '⚠ RISCO DE CAPOTAMENTO — reduz a velocidade na curva';
+    this.hud.hint(hint);
+    this.controls.showCouple(this.coupleMode());
     // blinker auto-cancel
     if (p.blinker !== 0) {
       const sgn = p.blinker; // -1 left, +1 right ; steer input: right positive
       const st = inp.steer * sgn;
-      if (st > 0.35) this.blinkSteerPeak = 1;
-      if (this.blinkSteerPeak && st < 0.08) { p.blinker = 0; this.blinkSteerPeak = 0; }
+      if (st > 0.35 * (p.realistic ? 0.25 : 1)) this.blinkSteerPeak = 1;
+      if (this.blinkSteerPeak && st < 0.04) { p.blinker = 0; this.blinkSteerPeak = 0; }
     }
-    const pin = { steer: ending ? 0 : inp.steer, throttle: ending ? 0 : inp.throttle, brake: ending ? 1 : inp.brake, assist: S.steerAssist };
+    const frozen = ending || this.goalView;
+    const pin = { steer: frozen ? 0 : inp.steer, throttle: frozen ? 0 : inp.throttle, brake: ending ? 1 : (this.goalView ? 0 : inp.brake), clutch: inp.clutch, assist: S.steerAssist };
+    if (this.goalView) pin.steer = p.steer / -p.maxSteer;
     // offroad
     p.offroad = !this.world.isPaved(p.x + Math.sin(p.h) * p.L * 0.5, p.z + Math.cos(p.h) * p.L * 0.5);
     // physics
@@ -424,10 +473,11 @@ class Game {
     }
     // traffic, obstacles = points along the rig
     const obs = [{ x: p.x + Math.sin(p.h) * (p.L + 1), z: p.z + Math.cos(p.h) * (p.L + 1), r: 1.4, v: Math.max(0, p.v) }, { x: p.x, z: p.z, r: 1.4, v: Math.max(0, p.v) }];
-    if (p.trailer) { const t = p.trailer; for (const k of [2, 6, 10]) obs.push({ x: t.kx - Math.sin(t.h) * k, z: t.kz - Math.cos(t.h) * k, r: 1.4, v: t.attached ? Math.max(0, p.v) : 0 }); }
+    if (p.trailer) { const tt = p.trailer; for (const k of [2, 6, 10]) obs.push({ x: tt.kx - Math.sin(tt.h) * k, z: tt.kz - Math.cos(tt.h) * k, r: 1.4, v: tt.attached ? Math.max(0, p.v) : 0 }); }
     this.traffic.update(dt, obs);
     // traffic rules
     if (!ending && (!this.mission || this.mission.def.rules)) this.checkRules(dt);
+    if (!ending && p.realistic) this.checkDriving(dt);
     // mission / free progress
     if (this.mission && !ending) this.mission.update(dt, p);
     if (this.free) {
@@ -441,7 +491,7 @@ class Game {
     this.tm.interior.visible = cockpit;
     if (cockpit && Math.floor(this.time * 15) !== this._gaugeF) {
       this._gaugeF = Math.floor(this.time * 15);
-      drawGauges(this.tm.gaugeCtx, { speed: p.speedKmh, rpm: p.rpm, gear: p.gearLabel, auto: p.auto, parking: p.parking, lights: p.lights, retarder: p.retarder, blinkL: (p.blinker === -1 || p.hazard) && Math.floor(this.time * 2.6) % 2 === 0, blinkR: (p.blinker === 1 || p.hazard) && Math.floor(this.time * 2.6) % 2 === 0, damage: p.damage });
+      drawGauges(this.tm.gaugeCtx, { speed: p.speedKmh, rpm: p.rpm, gear: p.gearLabel, auto: p.auto, parking: p.parking, lights: p.lights, retarder: p.retarder, blinkL: (p.blinker === -1 || p.hazard) && Math.floor(this.time * 2.6) % 2 === 0, blinkR: (p.blinker === 1 || p.hazard) && Math.floor(this.time * 2.6) % 2 === 0, damage: p.damage, air: p.air, engineOn: p.engineOn });
       this.tm.gaugeTex.needsUpdate = true;
     }
     this.rig.update(dt, p, this.tm, { look: this.controls.look });
@@ -450,31 +500,91 @@ class Game {
     this.hud.update(dt, this);
     this.audio.cabin = cockpit;
     const blinkOn = Math.floor(this.time * 2.6) % 2 === 0;
-    this.audio.update(dt, { rpm: p.rpm, throttle: p.throttle, running: true, speed: Math.abs(p.v), skid: p.skid, horn: inp.horn, airhorn: (this.custom.accessories || []).includes('airhorn'), reverse: p.gear < 0, blink: blinkOn, blinkActive: p.blinker !== 0 || p.hazard, offroad: p.offroad });
+    const warn = (p.realistic && p.engineOn && p.lowAir) || (p.realistic && p.rollRisk > 0.85 && Math.abs(p.v) > 3);
+    this.audio.update(dt, { rpm: p.rpm, throttle: p.engineOn ? p.throttle : 0, running: p.engineOn || p.cranking > 0, speed: Math.abs(p.v), skid: p.skid + (p.trailerLocked && Math.abs(p.v) > 0.5 ? 0.6 : 0), horn: inp.horn, airhorn: (this.custom.accessories || []).includes('airhorn'), reverse: p.gear < 0 && p.engineOn, blink: blinkOn, blinkActive: p.blinker !== 0 || p.hazard, offroad: p.offroad, buzzer: warn });
+  }
+  // contextual trailer procedure button
+  coupleMode() {
+    const p = this.phys, t = p.trailer;
+    if (p.canCouple()) return 'couple';
+    if (!t || !t.attached || Math.abs(p.v) > 0.3) return null;
+    if (!p.realistic) return p.parking && !this.mission ? 'decouple' : null;
+    if (t.legsT !== t.legsTarget) return 'legsBusy';
+    if (t.flow === 'decoupling') return t.legsT > 0 ? 'legsDown' : (t.lines ? 'linesOff' : 'decouple');
+    if (!t.lines) return 'lines';
+    if (t.legsT < 1) return 'legsUp';
+    return p.parking && !this.mission ? 'legsDown' : null;
   }
   handleEdges(e) {
     const p = this.phys;
     if (e.shiftUp) p.shift(1);
     if (e.shiftDown) p.shift(-1);
-    if (e.park) { p.parking = !p.parking; this.audio.parkBrake(p.parking); }
-    if (e.cam) { this.rig.next(); this.showCamName(); }
+    if (e.park) {
+      const r = p.setParking(!p.parking);
+      if (r === 'air') { this.hud.toast(`Pressão de ar insuficiente (${p.air.toFixed(1)} bar). Espera com o motor ligado.`, 'bad'); this.audio.penalty(); }
+      else this.audio.parkBrake(p.parking);
+    }
+    if (e.engine) {
+      if (p.engineOn) { if (Math.abs(p.v) < 0.5) { p.stopEngine(); this.hud.toast('Motor desligado'); } }
+      else { const r = p.startEngine(); if (r === 'gear') this.hud.toast(p.clutchManual && !p.auto ? 'Põe em ponto morto ou carrega a fundo na embraiagem' : 'Põe a caixa em ponto morto (N) para ligar o motor', 'bad'); }
+    }
+    if (e.goal) this.toggleGoal();
+    if (e.cam) {
+      if (this.goalView) this.toggleGoal();
+      else if (this.camAllowed) { this.rig.setMode('cockpit'); this.hud.toast('Exame: só vista de cabine e retrovisores (podes usar VER)'); }
+      else { this.rig.next(); this.showCamName(); }
+    }
     if (e.lights) p.lights = !p.lights;
     if (e.blinkL) { p.blinker = p.blinker === -1 ? 0 : -1; this.blinkSteerPeak = 0; }
     if (e.blinkR) { p.blinker = p.blinker === 1 ? 0 : 1; this.blinkSteerPeak = 0; }
     if (e.hazard) p.hazard = !p.hazard;
     if (e.retarder) { p.retarder = (p.retarder + 1) % 4; this.audio.click(); }
-    if (e.mode) { p.setAuto(!p.auto); if (p.auto && p.driveMode === 'D' && p.gear <= 0) p.gear = p.startGear(); this.hud.toast(p.auto ? 'Caixa automática' : 'Caixa manual'); this.settings.transmission = p.auto ? 'auto' : 'manual'; writeSave(this.save); }
+    if (e.mode) { p.setAuto(!p.auto); p.clutchManual = !!this.settings.clutch; if (p.auto && p.driveMode === 'D' && p.gear <= 0) p.gear = p.startGear(); this.hud.toast(p.auto ? 'Caixa automática' : 'Caixa manual'); this.settings.transmission = p.auto ? 'auto' : 'manual'; writeSave(this.save); this.controls.applyMode(); }
     if (e.mirrors) { this.settings.hudMirrors = !this.settings.hudMirrors; this.hud.resize(); }
-    if (e.couple) {
-      if (p.canCouple()) { p.couple(); this.dynStatic = []; }
-      else if (p.trailer && p.trailer.attached && !this.mission && Math.abs(p.v) < 0.3) { if (p.decouple()) this.dynStatic = p.trailer.staticColliders(); }
-    }
+    if (e.couple) this.doCoupleStep();
     if (e.pause) this.pause();
+  }
+  doCoupleStep() {
+    const p = this.phys, t = p.trailer, mode = this.coupleMode();
+    if (!mode || mode === 'legsBusy') return;
+    if (mode === 'couple') { p.couple(); this.dynStatic = []; if (p.realistic) t.flow = 'coupling'; return; }
+    if (p.realistic && !p.parking) { this.hud.toast('Aplica o travão de estacionamento (P) antes de sair da cabine', 'bad'); this.audio.penalty(); return; }
+    switch (mode) {
+      case 'lines': t.lines = true; this.audio.airBrake(0.5); this.hud.toast('Linhas de ar e elétrica ligadas', 'good'); break;
+      case 'legsUp': t.legsTarget = 1; this.hud.toast('A subir os apoios…'); break;
+      case 'legsDown': t.flow = 'decoupling'; t.legsTarget = 0; this.hud.toast('A baixar os apoios…'); break;
+      case 'linesOff': t.lines = false; this.audio.airBrake(0.9); this.hud.toast('Linhas desligadas — o reboque fica travado'); break;
+      case 'decouple': if (p.decouple()) { t.flow = null; this.dynStatic = t.staticColliders(); } break;
+    }
+    if (t.legsTarget === 1 && t.legsT >= 1 && t.lines && t.flow === 'coupling') t.flow = null;
+  }
+  toggleGoal() {
+    const p = this.phys;
+    if (this.goalView) { this.goalView = false; this.rig.setMode(this.goalPrevCam || 'cockpit'); this.showCamName(); return; }
+    if (Math.abs(p.v) > 0.1) { this.hud.toast('Pára o camião antes de sair para ver', 'bad'); return; }
+    if (p.realistic && !p.parking) { this.hud.toast('Aplica o travão de estacionamento (P) antes de sair da cabine', 'bad'); return; }
+    this.goalView = true; this.goalPrevCam = this.rig.mode; this.rig.setMode('goal');
+    if (this.mission) this.mission.useGoal();
+    this.showCamName();
   }
   onPhysEvent(ev) {
     switch (ev.type) {
       case 'shift': this.audio.shift(); break;
-      case 'grind': this.audio.grind(); this.hud.toast('Para o camião antes de inverter o sentido', 'bad'); break;
+      case 'grind': this.audio.grind(); this.hud.toast(ev.clutch ? 'Carrega na embraiagem para mudar de velocidade' : 'Para o camião antes de inverter o sentido', 'bad'); break;
+      case 'crank': this.audio.starter(); break;
+      case 'started': this.hud.toast('Motor ligado', 'good'); break;
+      case 'stall': this.audio.stall(); this.penalize('stall', 15, 'O motor foi abaixo', 0); break;
+      case 'lowAir': if (ev.on && this.phys.engineOn && this.time > 2) this.hud.toast('Pressão de ar baixa!', 'bad'); break;
+      case 'springBrake': this.audio.parkBrake(true); this.hud.toast('Ar insuficiente: travões de mola aplicados', 'bad'); break;
+      case 'rollover':
+        this.audio.impact(9); if (navigator.vibrate) navigator.vibrate([200, 80, 300]);
+        this.penalize('rollover', 400, 'Capotamento! Velocidade excessiva na curva', 2500);
+        this.phys.damage = Math.min(100, this.phys.damage + 60); this.phys.trailerDamage = Math.min(100, this.phys.trailerDamage + 60);
+        if (this.free) setTimeout(() => { if (this.state === 'playing' && this.free) this.restart(); }, 3500);
+        break;
+      case 'legsDrag': if (this.time - (this._legsT || 0) > 3) { this._legsT = this.time; this.penalize('legs', 60, 'Arrancou com os apoios do reboque em baixo', 150); this.audio.grind(); } break;
+      case 'trailerDrop': this.audio.impact(5); this.penalize('drop', 150, 'Reboque caiu: apoios não baixados', 400); break;
+      case 'needLinesOff': this.hud.toast('Desliga primeiro as linhas de ar e elétricas', 'bad'); break;
       case 'collision': {
         this.audio.impact(ev.speed);
         const pts = Math.round(30 + ev.damage * 6);
@@ -486,11 +596,12 @@ class Game {
       case 'jackknife': if (this.time - this.jackT > 3) { this.jackT = this.time; this.penalize('jack', 80, 'Ângulo de reboque excessivo', 50); } break;
       case 'couple': this.audio.couple(); this.hud.toast('Reboque engatado', 'good'); break;
       case 'decouple': this.audio.airBrake(0.8); this.hud.toast('Reboque desengatado'); break;
+      case 'engineOff': this.audio.stall(); break;
     }
   }
   penalize(type, pts, msg, fine) {
     if (this.mission) this.mission.penalty(type, pts, msg);
-    else if (this.free) { this.free.earn -= fine; this.free.fines += fine; this.hud.toast(`${msg} • multa ${fine} €`, 'bad'); this.audio.penalty(); }
+    else if (this.free) { this.free.earn -= fine; this.free.fines += fine; this.hud.toast(fine ? `${msg} • multa ${fine} €` : msg, 'bad'); this.audio.penalty(); }
   }
   checkRules(dt) {
     const p = this.phys;
@@ -507,6 +618,86 @@ class Game {
       if (L.state[axis] === 'r') this.penalize('red', 150, 'Sinal vermelho!', 200);
     }
     this.redPrev = L;
+    this.checkLaneRules(dt);
+  }
+  // indicators, lane discipline, wrong way, following distance
+  checkLaneRules(dt) {
+    const p = this.phys, W = this.world;
+    const R = this.rulesState || (this.rulesState = { samples: [], blinkAt: { '-1': -1e9, '1': -1e9 }, turnCool: 0, inRound: false, lane: -1, laneCool: 0, wrongT: 0, wrongNext: 0, followT: 0, tick: 0 });
+    const od = p.odometer;
+    if (p.blinker !== 0) R.blinkAt[p.blinker] = od;
+    if (p.hazard) { R.blinkAt['-1'] = od; R.blinkAt['1'] = od; }
+    const lim = W.speedLimitAt(p.x, p.z);
+    const publicRoad = lim >= 40;
+    const rr = Math.hypot(p.x, p.z);
+    // roundabout exit must be signalled to the right
+    if (rr < 31) R.inRound = true;
+    else if (R.inRound && rr > 34) {
+      R.inRound = false;
+      if (p.v > 1 && od - R.blinkAt['1'] > 30) this.penalize('blink', 30, 'Não sinalizou a saída da rotunda', 50);
+      R.turnCool = od + 30;
+    }
+    // turns: heading change over the last ~35 m of forward travel
+    if (p.v > 1 && publicRoad && rr > 42) {
+      const last = R.samples[R.samples.length - 1];
+      if (!last || od - last.d > 1.5) { R.samples.push({ d: od, h: p.h }); if (R.samples.length > 40) R.samples.shift(); }
+      const old = R.samples.find(sm => od - sm.d < 36);
+      if (old && od > R.turnCool && od - old.d > 20) {
+        const delta = Math.atan2(Math.sin(p.h - old.h), Math.cos(p.h - old.h));
+        if (Math.abs(delta) > 0.9) {
+          const dir = delta > 0 ? -1 : 1; // increasing heading = left turn
+          if (od - R.blinkAt[dir] > 70) this.penalize('blink', 40, `Não sinalizou a mudança de direção (${dir < 0 ? 'esquerda' : 'direita'})`, 60);
+          R.turnCool = od + 45; R.samples.length = 0;
+        }
+      }
+    } else if (p.v < 0.5) R.samples.length = 0;
+    R.tick -= dt;
+    if (R.tick > 0) return;
+    R.tick = 0.2; const dtt = 0.2;
+    const sh = Math.sin(p.h), ch = Math.cos(p.h);
+    const rx = -ch, rz = sh; // right vector
+    const fx = p.x + sh * (p.L * 0.5), fz = p.z + ch * (p.L * 0.5);
+    // lane changes & wrong way on the ring motorway
+    const dRing = W.ringDistance(fx, fz);
+    let wrong = false;
+    if (dRing < 8 && p.v > 2) {
+      wrong = dRing > 0.8 && W.ringDistance(fx + rx, fz + rz) < dRing;
+      if (!wrong) {
+        const lane = R.lane < 0 ? (dRing > 3.65 ? 1 : 0) : (dRing > 4.3 ? 1 : dRing < 3.0 ? 0 : R.lane);
+        if (R.lane >= 0 && lane !== R.lane && od > R.laneCool) {
+          if (od - Math.max(R.blinkAt['-1'], R.blinkAt['1']) > 45) this.penalize('lane', 30, 'Mudança de faixa sem sinalizar', 50);
+          R.laneCool = od + 25;
+        }
+        R.lane = lane;
+      }
+    } else {
+      R.lane = -1;
+      if (p.v > 2 && publicRoad && rr > 45) {
+        const rd = W.roadDistances(fx, fz);
+        if (rd.i1 >= 0 && rd.d1 < rd.w1 / 2 && rd.d2 > 13 && rd.d1 > 0.7) wrong = W.roadDistTo(rd.i1, fx + rx, fz + rz) < rd.d1;
+      }
+    }
+    if (wrong) { R.wrongT += dtt; if (R.wrongT > 2.5 && this.time > R.wrongNext) { this.penalize('wrongway', 150, 'Circulação em contramão / fora da faixa', 300); R.wrongNext = this.time + 8; } }
+    else R.wrongT = Math.max(0, R.wrongT - dtt);
+    // following distance (2-second rule) behind traffic
+    if (p.v > 11) {
+      let gapT = 1e9;
+      const ffx = p.x + sh * (p.L + p.fo), ffz = p.z + ch * (p.L + p.fo);
+      for (const c of this.traffic.cars) {
+        const dx = c.x - ffx, dz = c.z - ffz;
+        const along = dx * sh + dz * ch, lat = dx * rx + dz * rz;
+        if (along > 0 && along < 90 && Math.abs(lat) < 1.8 && Math.cos(c.h - p.h) > 0.85) gapT = Math.min(gapT, (along - c.len / 2) / p.v);
+      }
+      if (gapT < 1.6) { R.followT += dtt; if (R.followT > 3) { this.penalize('follow', 25, 'Distância de segurança insuficiente (regra dos 2 s)', 40); R.followT = -6; } }
+      else R.followT = Math.max(Math.min(R.followT, 0), R.followT - dtt);
+    }
+  }
+  checkDriving(dt) {
+    const p = this.phys;
+    if (p.longAcc < -3.8 && p.v > 4 && this.time > (this.harshNext || 0) && this.time - p.lastHit > 1) {
+      this.harshNext = this.time + 4;
+      this.penalize('harsh', 20, 'Travagem brusca (risco para a carga)', 30);
+    }
   }
 
   render(dt) {

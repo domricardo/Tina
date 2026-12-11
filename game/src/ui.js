@@ -107,7 +107,7 @@ export class UI {
   // ---------------------------------------------------------------- missions
   renderMissions() {
     const s = this.save, lvl = levelFromXp(s.xp);
-    const cats = ['Todos', 'Treino', 'Estacionamento', 'Marcha-atrás', 'Entregas'];
+    const cats = ['Todos', 'Exame', 'Treino', 'Estacionamento', 'Marcha-atrás', 'Entregas'];
     const tabs = $('#mtabs'); tabs.innerHTML = '';
     for (const c of cats) { const b = document.createElement('button'); b.textContent = c; b.classList.toggle('on', c === this.mTab); b.onclick = () => { this.mTab = c; this.game.audio.ui(); this.renderMissions(); }; tabs.appendChild(b); }
     const stars = Object.values(s.missions).reduce((a, m) => a + (m.stars || 0), 0);
@@ -225,11 +225,20 @@ export class UI {
     row(gfx, 'Hora do dia', seg('timeOfDay', [['day', 'Dia'], ['sunset', 'Pôr do sol']], () => g.applyTimeOfDay()));
     row(gfx, 'Tráfego', seg('traffic', [['off', 'Sem'], ['low', 'Pouco'], ['normal', 'Normal']], () => g.applyTraffic()));
     row(gfx, 'Mostrar FPS', tog('showFps'));
+    const sim = sec('Simulação (treino para a vida real)');
+    row(sim, 'Modo', seg('sim', [['real', 'Realista'], ['arcade', 'Arcade']], (v) => { if (g.phys) { g.phys.realistic = v === 'real'; } g.controls.applyMode(); }));
+    const info = document.createElement('div'); info.className = 'set-note';
+    info.textContent = 'Realista: arranque com chave e pressão de ar, volante com 4,4 voltas, auto-centragem só em andamento, engate com linhas e apoios, capotamento, regras de trânsito completas e exames só com vista de cabine.';
+    sim.appendChild(info);
+    row(sim, 'Pedal de embraiagem (caixa manual, pode ir abaixo)', tog('clutch', (v) => { if (g.phys) g.phys.clutchManual = v; g.controls.applyMode(); }));
+    row(sim, 'Exames: só vista de cabine + retrovisores', tog('examCockpit'));
+    row(sim, 'Retrovisores seguem o reboque (ajuda)', tog('mirrorFollow', (v) => { g.mirrors.follow = v; }));
+    row(sim, 'Retrovisores (arrasta o espelho no ecrã para ajustar)', btn('Repor posição', () => { g.mirrors.adj = { L: { yaw: 0, pitch: 0 }, R: { yaw: 0, pitch: 0 } }; s.mirrorAdj = null; this.persist(); g.audio.ui(); }));
     const ctl = sec('Condução e controlos');
     row(ctl, 'Caixa de velocidades', seg('transmission', [['auto', 'Automática'], ['manual', 'Manual']], (v) => g.phys && g.phys.setAuto(v === 'auto')));
     row(ctl, 'Direção', seg('steering', [['wheel', 'Volante'], ['buttons', 'Botões'], ['tilt', 'Inclinação']], () => g.controls.applyMode()));
     row(ctl, 'Sensibilidade da direção', range('steerSens', 0.5, 2, 0.05));
-    row(ctl, 'Assistência (direção progressiva + auto-centrar)', tog('steerAssist'));
+    row(ctl, 'Assistência de direção (só modo Arcade)', tog('steerAssist'));
     row(ctl, 'Opacidade dos controlos', range('controlsOpacity', 0.3, 1, 0.05, () => g.controls.applyMode()));
     row(ctl, 'Retrovisores no ecrã', tog('hudMirrors', () => g.onResize()));
     row(ctl, 'Câmara inicial', seg('camera', [['cockpit', 'Cabine'], ['chase', 'Exterior']]));

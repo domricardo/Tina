@@ -30,6 +30,10 @@ export class TrailerState {
     this.h = 0;
     this.wheelRot = 0;
     this.attached = true;
+    this.lines = true; // air + electric connected
+    this.legsUp = true; // landing gear raised
+    this.legsT = 1; // 1 = fully up, 0 = down (animated)
+    this.legsTarget = 1;
   }
   get mass() { return this.spec.mass + this.cargo; }
   setPose(kx, kz, h) {
@@ -88,6 +92,39 @@ export class TruckPhysics {
     this.blinker = 0; this.lights = false; this.hazard = false;
     this.articulation = 0;
     this.limiter = false;
+    // realism systems
+    this.engineOn = true; this.cranking = 0;
+    this.air = 8.5; this.lowAir = false;
+    this.clutch = 0; // pedal 0 = released, 1 = pressed
+    this.stalled = false;
+    this.rolledOver = false; this.rollT = 0; this.rollRisk = 0; this.rollVis = 0;
+    this.gradeT = 0; this.gradeTr = 0;
+    this.trailerLocked = false;
+  }
+
+  // --- realism helpers
+  configureSRT() {
+    // static rollover threshold (lateral g at which the rig tips) - lower with a heavy, high load
+    const t = this.trailer && this.trailer.attached ? this.trailer : null;
+    if (!t) { this.srt = 0.62 * G; return; }
+    const f = clamp(t.cargo / 26000, 0, 1);
+    this.srt = (0.58 - 0.25 * f - (t.spec.id === 'tanker' ? 0.03 : 0)) * G;
+  }
+  startEngine() {
+    if (this.engineOn || this.cranking > 0) return 'on';
+    if (this.gear !== 0 && !(this.clutchManual && !this.auto && this.clutch > 0.8)) return 'gear';
+    this.cranking = 1.1;
+    this.events.push({ type: 'crank' });
+    return 'ok';
+  }
+  stopEngine() { if (!this.engineOn) return; this.engineOn = false; this.events.push({ type: 'engineOff' }); }
+  // returns null when done, or a reason string
+  setParking(on) {
+    if (on === this.parking) return null;
+    if (!on && this.realistic && this.air < 5.2) return 'air';
+    this.parking = on;
+    if (!on) this.air = Math.max(0, this.air - 0.25);
+    return null;
   }
 
   get hitchX() { return this.x + Math.sin(this.h) * this.hitch; }
@@ -127,13 +164,20 @@ export class TruckPhysics {
     t.kx = this.hitchX; t.kz = this.hitchZ;
     t.h = Math.atan2(t.kx - t.ax, t.kz - t.az);
     t.ax = t.kx - Math.sin(t.h) * t.Lt; t.az = t.kz - Math.cos(t.h) * t.Lt;
+    if (!this.realistic) { t.lines = true; t.legsUp = true; t.legsTarget = 1; }
     this.events.push({ type: 'couple' });
+    this.configureSRT();
     return true;
   }
   decouple() {
-    if (!this.trailer || !this.trailer.attached || Math.abs(this.v) > 0.5) return false;
-    this.trailer.attached = false;
+    const t = this.trailer;
+    if (!t || !t.attached || Math.abs(this.v) > 0.5) return false;
+    if (this.realistic && t.lines) { this.events.push({ type: 'needLinesOff' }); return false; }
+    t.attached = false;
+    if (this.realistic && t.legsT > 0.5) { t.legsUp = false; t.legsT = 0; t.legsTarget = 0; this.trailerDamage = Math.min(100, this.trailerDamage + 30); this.events.push({ type: 'trailerDrop' }); }
+    if (!this.realistic) { t.lines = false; t.legsUp = false; t.legsT = 0; t.legsTarget = 0; }
     this.events.push({ type: 'decouple' });
+    this.configureSRT();
     return true;
   }
 
@@ -156,6 +200,7 @@ export class TruckPhysics {
     }
     let g = clamp(this.gear + dir, -2, GEARS.length);
     if (g === this.gear) return;
+    if (this.clutchManual && this.engineOn && this.clutch < 0.7) { this.events.push({ type: 'grind', clutch: true }); return; }
     if (g < 0 && this.v > 1.2) { this.events.push({ type: 'grind' }); return; }
     if (g > 0 && this.gear <= 0 && this.v < -1.2) { this.events.push({ type: 'grind' }); return; }
     this.gear = g;
@@ -181,25 +226,47 @@ export class TruckPhysics {
   step(dt, inp) {
     const sp = this.spec;
     const m = this.totalMass;
+    const real = this.realistic;
+    const t = this.trailer;
+    const att = t && t.attached;
+
+    // engine start / air system
+    if (this.cranking > 0) {
+      this.cranking -= dt;
+      this.rpm = 180 + Math.random() * 60;
+      if (this.cranking <= 0) { this.engineOn = true; this.stalled = false; this.rpm = 900; this.events.push({ type: 'started' }); }
+    }
+    if (this.engineOn) this.air = Math.min(8.5, this.air + (0.18 + this.rpm / 2000 * 0.5) * dt);
+    else this.air = Math.max(0, this.air - 0.004 * dt);
+    const lowAir = this.air < 5.5;
+    if (lowAir !== this.lowAir) { this.lowAir = lowAir; this.events.push({ type: 'lowAir', on: lowAir }); }
+    if (real && this.air < 4.0 && !this.parking) { this.parking = true; this.events.push({ type: 'springBrake' }); }
 
     // steering
     const v = this.v, av = Math.abs(v);
     let maxS = this.maxSteer;
-    if (inp.assist) maxS = this.maxSteer / (1 + Math.pow(av / 7, 2));
+    const assist = inp.assist && !real;
+    if (assist) maxS = this.maxSteer / (1 + Math.pow(av / 7, 2));
     const target = -clamp(inp.steer, -1, 1) * maxS;
-    const rate = 1.1 + (inp.assist ? 0 : 0.4);
+    let rate = real ? 1.6 : 1.1 + (assist ? 0 : 0.4);
+    if (!this.engineOn) rate *= av < 0.3 ? 0.12 : 0.35; // no power steering
     this.steer += clamp(target - this.steer, -rate * dt, rate * dt);
 
-    // throttle / brake smoothing
-    this.throttle += (clamp(inp.throttle, 0, 1) - this.throttle) * Math.min(1, dt * 8);
-    this.brake += (clamp(inp.brake, 0, 1) - this.brake) * Math.min(1, dt * 10);
+    // throttle / brake smoothing (air brakes have a small lag)
+    const thrIn = this.rolledOver ? 0 : clamp(inp.throttle, 0, 1);
+    this.throttle += (thrIn - this.throttle) * Math.min(1, dt * 8);
+    const prevBrake = this.brake;
+    const brakeIn = this.air > 1.5 ? clamp(inp.brake, 0, 1) : clamp(inp.brake, 0, 1) * this.air / 1.5;
+    this.brake += (brakeIn - this.brake) * Math.min(1, dt * (real ? 5 : 10));
+    if (this.brake > prevBrake) this.air = Math.max(0, this.air - (this.brake - prevBrake) * 0.32);
+    this.clutch = clamp(inp.clutch || 0, 0, 1);
 
     // ---------- gearbox automatics
     if (this.shiftTimer > 0) this.shiftTimer -= dt;
     const dirSign = this.gear < 0 ? -1 : 1;
     const ratio = this.ratio(this.gear) * FINAL;
     const wheelRpm = (v * dirSign) / WHEEL_R * ratio * 60 / (2 * Math.PI);
-    if (this.auto && this.driveMode === 'D' && this.shiftTimer <= 0) {
+    if (this.auto && this.driveMode === 'D' && this.shiftTimer <= 0 && this.engineOn) {
       if (this.gear <= 0) this.gear = this.startGear();
       const up = 1250 + this.throttle * 520;
       const down = this.throttle > 0.85 ? 1050 : 880;
@@ -219,41 +286,92 @@ export class TruckPhysics {
     if (v > vmax) { throttle *= clamp(1 - (v - vmax) * 2, 0, 1); this.limiter = true; }
     let driveForce = 0, engineBrakeForce = 0;
     const Tmax = sp.torque * 1.08;
-    const engaged = this.gear !== 0 && this.shiftTimer <= 0;
-    if (engaged) {
-      if (wheelRpm < CLUTCH_RPM) {
-        // clutch slipping (launch)
-        const target = IDLE + throttle * 700;
-        this.rpm += (Math.max(target, wheelRpm) - this.rpm) * Math.min(1, dt * 6);
-        const slipT = Tmax * torqueFactor(this.rpm) * throttle * 0.95;
-        driveForce = slipT * ratio * 0.9 / WHEEL_R;
-        if (wheelRpm < -50) driveForce *= 1.2; // rolling the wrong way: clutch fights back
+    if (!this.engineOn) {
+      if (this.cranking <= 0) this.rpm = Math.max(0, this.rpm - dt * 900);
+    } else if (this.clutchManual && !this.auto) {
+      // ---- manual clutch: 1-DOF engine with friction clutch, can stall
+      const pedal = this.clutch;
+      let eng = clamp((0.78 - pedal) / 0.5, 0, 1); // bite point around half travel
+      eng = eng * eng * (3 - 2 * eng);
+      if (this.gear === 0 || this.shiftTimer > 0) eng = 0;
+      const gov = clamp((IDLE - this.rpm) / 120, 0, 1) * 0.55;
+      let thr = Math.max(throttle, gov);
+      let Te = Tmax * torqueFactor(Math.max(500, this.rpm)) * thr - (60 + 0.07 * this.rpm);
+      if (this.rpm > MAX_RPM) Te = Math.min(Te, -150);
+      const Tcap = eng * Tmax * 1.5;
+      const slip = this.rpm - wheelRpm;
+      let Tc;
+      if (eng > 0.97 && Math.abs(slip) < 150) {
+        // locked
+        this.rpm = Math.max(0, wheelRpm);
+        Tc = clamp(Te, -Tcap, Tcap);
       } else {
-        this.rpm = wheelRpm;
-        let T = Tmax * torqueFactor(this.rpm) * throttle;
-        if (this.rpm > MAX_RPM) T = 0;
-        driveForce = T * ratio * 0.9 / WHEEL_R;
-        if (throttle < 0.05) engineBrakeForce = (180 + 220 * (this.rpm / 2000)) * ratio / WHEEL_R;
+        Tc = Tcap * Math.tanh(slip / 150);
+        this.rpm += (Te - Tc) / 4 * dt * 60 / (2 * Math.PI);
       }
-      driveForce *= dirSign;
+      if (this.rpm < 330 && this.cranking <= 0) { this.engineOn = false; this.stalled = true; this.events.push({ type: 'stall' }); }
+      driveForce = Tc * ratio * 0.9 / WHEEL_R * dirSign;
     } else {
-      const target = IDLE + throttle * (MAX_RPM - IDLE);
-      this.rpm += (target - this.rpm) * Math.min(1, dt * (target > this.rpm ? 4 : 2.5));
+      const engaged = this.gear !== 0 && this.shiftTimer <= 0;
+      if (engaged) {
+        if (wheelRpm < CLUTCH_RPM) {
+          // automated clutch slipping (launch) + idle creep
+          const target = IDLE + throttle * 700;
+          this.rpm += (Math.max(target, wheelRpm) - this.rpm) * Math.min(1, dt * 6);
+          const slipT = Tmax * torqueFactor(this.rpm) * throttle * 0.95;
+          let creepT = 0;
+          if (this.creep && throttle < 0.2) creepT = Tmax * 0.2 * clamp((600 - wheelRpm) / 160, 0, 1);
+          driveForce = Math.max(slipT, creepT) * ratio * 0.9 / WHEEL_R;
+          if (wheelRpm < -50) driveForce *= 1.2; // rolling the wrong way: clutch fights back
+        } else {
+          this.rpm = wheelRpm;
+          let T = Tmax * torqueFactor(this.rpm) * throttle;
+          if (this.rpm > MAX_RPM) T = 0;
+          driveForce = T * ratio * 0.9 / WHEEL_R;
+          if (throttle < 0.05) engineBrakeForce = (180 + 220 * (this.rpm / 2000)) * ratio / WHEEL_R;
+        }
+        driveForce *= dirSign;
+      } else {
+        const target = IDLE + throttle * (MAX_RPM - IDLE);
+        this.rpm += (target - this.rpm) * Math.min(1, dt * (target > this.rpm ? 4 : 2.5));
+      }
+      this.rpm = clamp(this.rpm, 500, MAX_RPM + 80);
     }
-    this.rpm = clamp(this.rpm, 500, MAX_RPM + 80);
     // traction limit on drive axle(s)
-    const driveLoad = (sp.mass * 0.55 + (this.trailer && this.trailer.attached ? this.trailer.mass * 0.42 : 0)) * G * (sp.axles === 3 ? 0.95 : 0.8);
+    const driveLoad = (sp.mass * 0.55 + (att ? t.mass * 0.42 : 0)) * G * (sp.axles === 3 ? 0.95 : 0.8);
     driveForce = clamp(driveForce, -driveLoad, driveLoad);
+
+    // gravity on slopes (terrain grade from the world height field)
+    let gravF = 0;
+    if (this.heightAt) {
+      const s0 = Math.sin(this.h), c0 = Math.cos(this.h);
+      const hR = this.heightAt(this.x, this.z), hF = this.heightAt(this.x + s0 * this.L, this.z + c0 * this.L);
+      this.gradeT = (hF - hR) / this.L;
+      gravF = -sp.mass * G * this.gradeT;
+      if (att) {
+        const hA = this.heightAt(t.ax, t.az), hK = this.heightAt(t.kx, t.kz);
+        this.gradeTr = (hK - hA) / t.Lt;
+        gravF -= t.mass * G * this.gradeTr;
+      }
+    }
 
     // resistances
     const brakeF = this.brake * 0.62 * G * m;
     const parkF = this.parking ? 0.75 * G * m : 0;
-    const retF = this.retarder * 9000 * clamp(av / 4, 0, 1);
+    const retF = this.engineOn ? this.retarder * 9000 * clamp(av / 4, 0, 1) : 0;
     const roll = 0.0065 * m * G * (this.offroad ? 4.5 : 1);
-    const aero = 0.5 * 1.2 * (this.trailer && this.trailer.attached ? 6.2 : 4.6) * v * v;
-    const resist = brakeF + parkF + retF + roll + aero + engineBrakeForce;
+    const aero = 0.5 * 1.2 * (att ? 6.2 : 4.6) * v * v;
+    let extra = 0;
+    this.trailerLocked = false;
+    if (att && real && !t.lines) { extra += t.mass * 0.55 * G; this.trailerLocked = true; }
+    if (att && t.legsT < 0.95) {
+      extra += t.mass * 0.5 * G;
+      if (av > 0.3) { this.trailerDamage = Math.min(100, this.trailerDamage + av * dt * 2.5); this.events.push({ type: 'legsDrag' }); }
+    }
+    if (this.rolledOver) extra += m * 0.8 * G;
+    const resist = brakeF + parkF + retF + roll + aero + engineBrakeForce + extra;
 
-    let nv = v + (driveForce / m) * dt;
+    let nv = v + ((driveForce + gravF) / m) * dt;
     const dec = (resist / m) * dt;
     if (nv > 0) nv = Math.max(0, nv - dec);
     else if (nv < 0) nv = Math.min(0, nv + dec);
@@ -273,6 +391,15 @@ export class TruckPhysics {
     } else if (lat > 0.38 * G) this.skid = (lat - 0.38 * G) / (0.12 * G) * 0.3;
     this.latAcc = nv * nv * k;
 
+    // rollover
+    if (!this.srt) this.configureSRT();
+    this.rollRisk = Math.abs(this.latAcc) / this.srt;
+    if (real && !this.rolledOver) {
+      if (this.rollRisk > 1) this.rollT += dt; else this.rollT = Math.max(0, this.rollT - dt * 2);
+      if (this.rollT > 0.3) { this.rolledOver = true; this.rollSide = Math.sign(this.latAcc); this.events.push({ type: 'rollover', speed: av }); }
+    }
+    if (this.rolledOver) this.rollVis = Math.min(1.45, this.rollVis + dt * (0.6 + this.rollVis * 2.5));
+
     const ds = nv * dt;
     this.h = wrapAngle(this.h + ds * k);
     this.x += Math.sin(this.h) * ds;
@@ -282,8 +409,11 @@ export class TruckPhysics {
     this.wheelRotF += ds / Math.max(0.3, Math.cos(this.steer)) / WHEEL_R;
 
     // ---------- trailer
-    const t = this.trailer;
-    if (t && t.attached) {
+    if (t) {
+      // landing gear animation
+      if (t.legsT !== t.legsTarget) { const d = t.legsTarget - t.legsT; t.legsT += Math.sign(d) * Math.min(Math.abs(d), dt / 4); t.legsUp = t.legsT >= 1; }
+    }
+    if (att) {
       const hx = this.hitchX, hz = this.hitchZ;
       let dx = t.ax - hx, dz = t.az - hz;
       const len = Math.hypot(dx, dz) || 1;

@@ -152,6 +152,7 @@ svg{fill:currentColor}
 .set-sec h3{color:var(--acc2);font-size:.8em;letter-spacing:.12em;text-transform:uppercase;margin-bottom:calc(var(--u)*1.5)}
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(var(--u)*1.4) 0;border-bottom:1px solid var(--line);font-size:.88em}
 .set-row:last-child{border-bottom:0}
+.set-note{font-size:.72em;color:var(--mut);line-height:1.4;padding:4px 0 8px}
 .seg{display:flex;background:rgba(255,255,255,.06);border-radius:99px;padding:3px;gap:2px}
 .seg button{padding:5px 11px;border-radius:99px;font-size:.82em;font-weight:700;color:var(--mut)}
 .seg button.on{background:var(--acc);color:#111}
@@ -165,7 +166,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:calc(var(-
 
 /* ================= HUD ================= */
 #hud{position:fixed;inset:0;z-index:5;pointer-events:none}
-#mission-bar{position:absolute;top:calc(var(--u)*2.5);left:50%;transform:translateX(-50%);min-width:calc(var(--u)*60);max-width:calc(100vw - var(--mirror-w)*2 - var(--u)*36);padding:calc(var(--u)*1.4) calc(var(--u)*3);background:rgba(10,12,16,.7);border:1px solid var(--line);border-radius:calc(var(--u)*2.2);text-align:center}
+#mission-bar{position:absolute;top:calc(var(--u)*2.5);left:50%;transform:translateX(-50%);min-width:calc(var(--u)*44);max-width:calc(100vw - var(--mirror-w)*2 - var(--u)*54);padding:calc(var(--u)*1.4) calc(var(--u)*3);background:rgba(10,12,16,.7);border:1px solid var(--line);border-radius:calc(var(--u)*2.2);text-align:center}
 #mission-bar .mt{font-size:.68em;font-weight:800;color:var(--acc2);letter-spacing:.12em;text-transform:uppercase}
 #mission-bar .mo{font-size:.85em;font-weight:600;margin-top:2px}
 #mission-bar .mstats{display:flex;justify-content:center;gap:16px;margin-top:3px;font-weight:800;font-size:.85em}
@@ -209,9 +210,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:calc(var(-
 .btn.ret b{font-size:.62em;font-weight:900;letter-spacing:.04em}
 .btn.mode b{font-size:1.1em;font-weight:900;color:var(--acc2)}
 .btn .rlvl{position:absolute;bottom:2px;right:6px;font-style:normal;font-size:.6em;font-weight:900}
+.btn .lbl{position:absolute;bottom:calc(var(--u)*-3.2);font-size:.5em;font-weight:900;letter-spacing:.06em;color:#e8edf2;text-shadow:0 1px 3px #000;white-space:nowrap}
+.btn.engine.active{background:rgba(52,199,89,.6)}
+.btn.engine:not(.active){background:rgba(255,122,26,.75);animation:glow .9s infinite alternate}
+.pedal.clutch{width:calc(var(--u)*13)}
+.pedal.clutch .pedal-fill{background:linear-gradient(0deg,rgba(10,132,255,.75),rgba(10,132,255,.25))}
 .btn.couple{width:auto;height:auto;border-radius:14px;padding:8px 14px;gap:6px;flex-direction:column;font-size:.7em;font-weight:900;background:rgba(18,21,26,.75)}
 .btn.couple svg{width:calc(var(--u)*6);height:calc(var(--u)*6)}
-.btn.couple.ready{background:rgba(52,199,89,.85);animation:pulse .7s infinite alternate}
+.btn.couple.ready{background:rgba(52,199,89,.85);animation:glow .7s infinite alternate}
+@keyframes glow{to{box-shadow:0 0 18px rgba(255,255,255,.8)}}
 .wheel{width:calc(var(--u)*42);height:calc(var(--u)*42)}
 .wheel-svg{width:100%;height:100%;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
 .pedal{width:calc(var(--u)*15);height:calc(var(--u)*30);border-radius:calc(var(--u)*2.5);background:linear-gradient(180deg,#3b4048,#1d2025);border:2px solid rgba(255,255,255,.18);overflow:hidden;display:flex;align-items:flex-end;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.4)}

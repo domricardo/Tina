@@ -24,6 +24,26 @@ function corridor(cx, cz, h, w, l, step = 3, openFront = true, openBack = false)
   return out;
 }
 
+function arcPts(cx, cz, r, a0, a1, step) {
+  const n = Math.max(2, Math.round(Math.abs(a1 - a0) * r / step)), out = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; out.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); }
+  return out;
+}
+// offset backing (CDL style): start lane at x0 (heading north), target lane shifted by `off` metres
+function offsetCones(x0, off) {
+  const x1 = x0 + off, hw = 1.85;
+  return [
+    ...conesLine(x0 - hw, -165, x0 - hw, -140, 3.1), ...conesLine(x0 + hw, -165, x0 + hw, -140, 3.1),
+    ...conesLine(x1 - hw, -207, x1 - hw, -185, 3.1), ...conesLine(x1 + hw, -207, x1 + hw, -185, 3.1),
+    ...conesLine(x1 - hw, -207, x1 + hw, -207, 1.2).slice(1, -1),
+  ];
+}
+const cornerCones = [
+  ...conesLine(-175, -378.5, -110, -378.5, 3.2), ...arcPts(-110, -355, 23.5, -H, 0, 3.2).slice(1), ...conesLine(-86.5, -355, -86.5, -314, 3.2).slice(1),
+  ...conesLine(-175, -371.5, -110, -371.5, 3.2), ...arcPts(-110, -355, 16.5, -H, 0, 3.0).slice(1), ...conesLine(-93.5, -355, -93.5, -314, 3.2).slice(1),
+  ...conesLine(-93.5, -314, -86.5, -314, 1.4).slice(1, -1),
+];
+
 export const MISSIONS = [
   {
     id: 'm1', cat: 'Treino', title: 'Primeiros Passos', level: 1, trailer: 'curtain', cargo: 4000,
@@ -60,7 +80,7 @@ export const MISSIONS = [
   },
   {
     id: 'm5', cat: 'Marcha-atrás', title: 'Doca a 90°', level: 2, trailer: 'curtain', cargo: 12000,
-    desc: 'Manobra clássica: recua o reboque a 90° até encostar à doca 3 do Centro de Formação.',
+    desc: 'Manobra clássica pelo lado cego (direito): recua o reboque a 90° até encostar à doca 3.',
     spawn: { x: -300, z: -378, h: -H }, par: 180,
     park: trailerZoneFromRear(-345, -411.6, 0),
     dockHighlight: [-345, -412],
@@ -76,7 +96,7 @@ export const MISSIONS = [
   },
   {
     id: 'm7', cat: 'Treino', title: 'Engate de Reboque', level: 2, trailer: 'reefer', cargo: 14000, detached: { kx: -200, kz: -170, h: 0 },
-    desc: 'Recua o trator para debaixo do reboque frigorífico, engata-o e leva-o até à zona verde.',
+    desc: 'Recua o trator para debaixo do reboque, tranca a 5.ª roda, liga as linhas de ar/eletricidade, sobe os apoios e leva-o à zona verde.',
     spawn: { x: -200, z: -120, h: 0 }, par: 180,
     park: { x: -120, z: -330, h: PI, w: 7, l: 24, ref: 'rig', tol: 20, brake: true },
     reward: { xp: 600, cr: 3200 },
@@ -136,7 +156,60 @@ export const MISSIONS = [
     park: trailerZoneFromRear(-312, -266, H, 4.2, 1.6),
     reward: { xp: 1500, cr: 10000 },
   },
+  // ---------------------------------------------------------------- exam-style manoeuvres (real driving test exercises)
+  {
+    id: 'e1', cat: 'Exame', title: 'Arranque em Rampa', level: 1, trailer: 'curtain', cargo: 18000, exam: true,
+    desc: 'Sobe a rampa, pára com a frente na linha amarela, trava (P) e arranca sem deixar o camião descair. Descair mais de 1 m é eliminatório.',
+    spawn: { x: -66, z: -128, h: PI }, par: 150,
+    hill: { ramp: 0, sFrom: 15.4, sTo: 18.8 },
+    park: { x: -66, z: -282, h: PI, w: 6, l: 24, ref: 'rig', tol: 12, brake: true },
+    reward: { xp: 450, cr: 2400 },
+  },
+  {
+    id: 'e2', cat: 'Exame', title: 'Desvio Lateral à Esquerda', level: 1, trailer: 'curtain', cargo: 8000, exam: true, pullups: 2, goals: 2,
+    desc: 'Em marcha-atrás, passa da faixa de partida para a faixa da esquerda e pára com o reboque dentro da caixa. Avanços e saídas para ver são contados.',
+    spawn: { x: -395, z: -150, h: 0 }, par: 150,
+    cones: offsetCones(-395, 3.7),
+    park: trailerZoneFromRear(-391.3, -205.6, 0, 3.4, 1.4),
+    reward: { xp: 600, cr: 3000 },
+  },
+  {
+    id: 'e3', cat: 'Exame', title: 'Desvio Lateral à Direita', level: 2, trailer: 'curtain', cargo: 8000, exam: true, pullups: 2, goals: 2,
+    desc: 'O mesmo exercício para o lado cego: recua para a faixa da direita usando só os retrovisores.',
+    spawn: { x: -365, z: -150, h: 0 }, par: 160,
+    cones: offsetCones(-365, -3.7),
+    park: trailerZoneFromRear(-368.7, -205.6, 0, 3.4, 1.4),
+    reward: { xp: 700, cr: 3400 },
+  },
+  {
+    id: 'e4', cat: 'Exame', title: 'Doca a 90° pelo Lado do Condutor', level: 1, trailer: 'curtain', cargo: 10000, exam: true, pullups: 3, goals: 2,
+    desc: 'Passa a doca, posiciona o conjunto e recua a 90° pelo lado esquerdo (vês o reboque pela janela) até encostar à doca 4.',
+    spawn: { x: -385, z: -378, h: H }, par: 180,
+    park: trailerZoneFromRear(-320, -411.6, 0),
+    dockHighlight: [-320, -412],
+    reward: { xp: 650, cr: 3300 },
+  },
+  {
+    id: 'e5', cat: 'Exame', title: 'Marcha-atrás em Curva', level: 2, trailer: 'curtain', cargo: 10000, exam: true, pullups: 2, goals: 2,
+    desc: 'Recua o conjunto pelo corredor em curva de 90° sem tocar nos cones e pára com o reboque no fim do corredor.',
+    spawn: { x: -150, z: -375, h: -H }, par: 200,
+    cones: cornerCones,
+    park: trailerZoneFromRear(-90, -317.2, PI, 3.9, 1.6),
+    reward: { xp: 800, cr: 4200 },
+  },
+  {
+    id: 'e6', cat: 'Exame', title: 'Exame de Condução em Estrada', level: 2, trailer: 'curtain', cargo: 14000, exam: true, rules: true, road: true,
+    desc: 'Segue as indicações do examinador: cruzamentos, rotunda, semáforos e cidade. Sinaliza sempre, mantém a tua faixa e a distância de segurança. Faltas graves reprovam.',
+    spawn: { x: -242.5, z: -75, h: 0 }, par: 420, timeLimit: 900,
+    checkpoints: [[-242.5, -14], [-120, 2.5], [-2.5, 45], [-2.5, 140], [-80, 157.75], [-235, 157.75], [-312.25, 235]],
+    instr: ['No cruzamento, vira à ESQUERDA (sinaliza antes)', 'Segue em frente até à rotunda', 'Na rotunda, sai na 1.ª saída (sinaliza à direita ao sair)', 'Segue em frente; no cruzamento vira à DIREITA', 'Entra na cidade: limite 50 km/h, atenção aos semáforos', 'No semáforo, vira à ESQUERDA', 'Segue em frente e estaciona na zona marcada'],
+    cpRadius: 7,
+    park: { x: -312.25, z: 385, h: 0, w: 5, l: 24, ref: 'rig', tol: 12, brake: true },
+    reward: { xp: 1400, cr: 9000 },
+  },
 ];
+// faults that end an exam immediately
+const ELIMINATORY = new Set(['red', 'col', 'rollover', 'wrongway', 'jack', 'hillfail']);
 
 export function levelFromXp(xp) { let n = 1; while (xp >= 300 * n * (n + 1)) n++; return n; }
 export function xpForLevel(n) { return 300 * (n - 1) * n; }
@@ -267,7 +340,14 @@ export class MissionRun {
     this.parkInfo = { inside: false, angleOk: false, offset: 0, angErr: 0 };
     this.speedingT = 0; this.speedMsgT = 0;
     this.coupled = !def.detached;
+    this.pullups = 0; this.goals = 0; this.revStarted = false; this.fwdDist = 0; this.inPull = false;
+    this.hill = def.hill ? { state: 'approach', t: 0, sStart: 0, maxBack: 0 } : null;
     this.updateGateVis();
+  }
+  useGoal() {
+    this.goals++;
+    if (this.def.goals !== undefined && this.goals > this.def.goals) this.penalty('goal', 30, 'Saída para ver além do permitido');
+    else this.game.hud.toast(`Sair e ver (${this.goals}${this.def.goals !== undefined ? '/' + this.def.goals : ''})`);
   }
   get target() {
     if (!this.coupled && this.def.detached) return { x: this.def.detached.kx, z: this.def.detached.kz, label: 'Reboque' };
@@ -277,7 +357,19 @@ export class MissionRun {
   }
   get objective() {
     const d = this.def;
-    if (!this.coupled && d.detached) return 'Recua para debaixo do reboque e engata (botão ENGATAR)';
+    const ph = this.game.phys;
+    if (!this.coupled && d.detached) {
+      const t = ph.trailer;
+      if (t && t.attached && ph.realistic) return !t.lines ? 'Trava (P) e liga as linhas de ar e elétricas' : 'Sobe os apoios do reboque';
+      return 'Recua devagar para debaixo do reboque e engata (botão ENGATAR)';
+    }
+    if (this.hill && this.hill.state !== 'done') {
+      const hs = this.hill.state;
+      if (hs === 'approach') return 'Sobe a rampa e pára com a frente do camião na linha amarela';
+      if (hs === 'hold') return 'Aplica o travão de estacionamento (P) e espera 2 s';
+      return 'Arranca a subir sem descair: acelera e solta o travão (P) em simultâneo';
+    }
+    if (d.instr && this.cp < this.gates.length) return d.instr[this.cp];
     if (this.cp < this.gates.length) return d.reverseGates ? `Passa em marcha-atrás pelas portas (${this.cp}/${this.gates.length})` : `Passa pelos pontos de controlo (${this.cp}/${this.gates.length})`;
     if (d.park) {
       const p = this.parkInfo;
@@ -293,6 +385,7 @@ export class MissionRun {
   }
   penalty(type, pts, msg) {
     if (this.state !== 'running') return;
+    if (this.def.exam && ELIMINATORY.has(type)) { this.penalties.push({ type, pts: 0, msg: msg + ' (eliminatória)', count: 1 }); this.game.hud.toast(msg + ' — falta eliminatória', 'bad'); return this.fail(msg); }
     this.score -= pts;
     const last = this.penalties.find(p => p.type === type);
     if (last) { last.pts += pts; last.count++; } else this.penalties.push({ type, pts, msg, count: 1 });
@@ -307,10 +400,48 @@ export class MissionRun {
     if (phys.damage >= 100) return this.fail('Camião destruído');
     if (phys.trailerDamage >= 100) return this.fail('Carga destruída');
     if (d.detached && !this.coupled) {
-      if (phys.trailer && phys.trailer.attached) { this.coupled = true; this.game.hud.toast('Reboque engatado!', 'good'); this.game.audio.checkpoint(); this.updateGateVis(); }
+      const tt = phys.trailer;
+      if (tt && tt.attached && (!phys.realistic || (tt.lines && tt.legsUp))) { this.coupled = true; this.game.hud.toast('Reboque engatado!', 'good'); this.game.audio.checkpoint(); this.updateGateVis(); }
       return;
     }
     if (!d.detached && phys.trailer && !phys.trailer.attached) return this.fail('Reboque desengatado');
+    if (phys.rolledOver) return this.fail('Capotamento');
+    // pull-ups (corrections): forward movement after reversing has started
+    if (d.pullups !== undefined) {
+      if (phys.v < -0.3) { this.revStarted = true; this.inPull = false; this.fwdDist = 0; }
+      else if (this.revStarted && phys.v > 0.05) {
+        this.fwdDist += phys.v * dt;
+        if (!this.inPull && this.fwdDist > 0.6) {
+          this.inPull = true; this.pullups++;
+          if (this.pullups > d.pullups) this.penalty('pullup', 40, 'Correção (avanço) além do permitido');
+          else this.game.hud.toast(`Correção ${this.pullups}/${d.pullups}`);
+        }
+      }
+    }
+    // hill start
+    if (this.hill && this.hill.state !== 'done') {
+      const hl = this.hill, r = this.game.world.ramps[d.hill.ramp];
+      const sRear = r.z0 - phys.z;
+      const sFront = r.z0 - (phys.z + Math.cos(phys.h) * (phys.L + phys.fo));
+      const onLine = sFront > d.hill.sFrom && sFront < d.hill.sTo;
+      if (hl.state === 'approach') {
+        if (sFront > d.hill.sTo + 1.5) { this.penalty('hillmiss', 120, 'Não parou na linha da rampa'); hl.state = 'done'; }
+        else if (onLine && Math.abs(phys.v) < 0.05) { hl.state = 'hold'; hl.t = 0; }
+      } else if (hl.state === 'hold') {
+        if (!onLine || Math.abs(phys.v) > 0.1) hl.state = 'approach';
+        else if (phys.parking) { hl.t += dt; if (hl.t > 2) { hl.state = 'start'; hl.sStart = sRear; hl.maxBack = 0; this.game.audio.checkpoint(); this.game.hud.toast('Agora arranca sem descair', 'good'); } }
+      } else if (hl.state === 'start') {
+        const back = hl.sStart - sRear;
+        hl.maxBack = Math.max(hl.maxBack, back);
+        if (back > 1.0) { this.penalty('hillfail', 0, 'Descaiu mais de 1 m na rampa'); if (!d.exam) this.fail('Descaiu na rampa'); return; }
+        if (sRear > hl.sStart + 4) {
+          hl.state = 'done';
+          if (hl.maxBack > 0.25) this.penalty('rollback', Math.round(30 + hl.maxBack * 60), `Descaiu ${Math.round(hl.maxBack * 100)} cm no arranque`);
+          else { this.game.hud.toast('Arranque em rampa perfeito!', 'good'); this.game.audio.checkpoint(); }
+        }
+      }
+      if (hl.state !== 'done') { this.updateGateVis(); return; }
+    }
     // checkpoints
     if (this.cp < this.gates.length) {
       const g = this.gates[this.cp];
@@ -384,6 +515,10 @@ export class MissionRun {
     else if (d.par && success) { const t = Math.round((d.par - this.time) * 1.5); rows.push(['Bónus de tempo', t]); score += t; }
     if (this.precision && success) { rows.push(['Precisão de estacionamento', this.precision.bonus]); score += this.precision.bonus; }
     score = Math.max(0, Math.round(score));
+    if (success && d.exam && score < 600) { success = false; this.failReason = 'Reprovado: demasiadas faltas'; }
+    if (d.exam) rows.push([success ? 'Resultado: APROVADO' : 'Resultado: REPROVADO', 0]);
+    if (this.def.pullups !== undefined) rows.push([`Correções (avanços): ${this.pullups}`, 0]);
+    if (this.def.goals !== undefined) rows.push([`Saídas para ver: ${this.goals}`, 0]);
     let stars = 0;
     if (success) stars = score >= 1050 ? 3 : score >= 800 ? 2 : 1;
     this.result = { success, score, stars, rows, time: this.time, reason: this.failReason };

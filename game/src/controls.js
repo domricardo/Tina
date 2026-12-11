@@ -13,6 +13,8 @@ const ICON = {
   hazard: '<svg viewBox="0 0 24 24"><path d="M12 3l10 17H2zm0 4.5L6 18h12z"/></svg>',
   ret: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zm0 3l1.5 5H18l-3.7 2.8 1.4 4.7-3.7-2.9-3.7 2.9 1.4-4.7L6 11h4.5z"/></svg>',
   couple: '<svg viewBox="0 0 24 24"><path d="M4 14h6v-3h4v3h6v3H4zm7-9h2v5h-2z"/></svg>',
+  key: '<svg viewBox="0 0 24 24"><path d="M7.5 9a4.5 4.5 0 114.24 6H12v2h-2v2H7v-3.6A4.5 4.5 0 017.5 9zm-.5 2.2a1.6 1.6 0 100 3.2 1.6 1.6 0 000-3.2z" transform="rotate(-45 12 12)"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7zm0 3.2a3.8 3.8 0 100 7.6 3.8 3.8 0 000-7.6z"/></svg>',
   mirror: '<svg viewBox="0 0 24 24"><path d="M5 5h10a2 2 0 012 2v6a2 2 0 01-2 2H5zm12 4h3v2h-3z"/></svg>',
 };
 
@@ -32,9 +34,12 @@ export const DEFAULT_LAYOUT = {
   lights: { x: 56, y: 69, s: 1 },
   retarder: { x: 62, y: 69, s: 1 },
   couple: { x: 92.5, y: 40, s: 1 },
-  cam: { x: 63, y: 7, s: 1 },
-  pause: { x: 37, y: 7, s: 1 },
+  cam: { x: 25.5, y: 21, s: 1 },
+  pause: { x: 25.5, y: 8, s: 1 },
   mode: { x: 70, y: 73, s: 1 },
+  clutch: { x: 29.5, y: 62, s: 1 },
+  engine: { x: 25.5, y: 34, s: 1 },
+  goal: { x: 25.5, y: 47, s: 1 },
 };
 
 export class Controls {
@@ -111,16 +116,17 @@ export class Controls {
       const setV = (e) => {
         const r = el.getBoundingClientRect();
         const rel = clamp((e.clientY - r.top) / r.height, 0, 1);
-        const v = clamp(0.25 + 0.75 * (1 - rel) * 1.15, 0.25, 1);
-        this.state[id === 'accel' ? 'tAccel' : 'tBrake'] = v;
+        // clutch: touching presses it fully at the top, sliding down releases it progressively
+        const v = id === 'clutch' ? clamp((1 - rel) * 1.35 - 0.05, 0, 1) : clamp(0.25 + 0.75 * (1 - rel) * 1.15, 0.25, 1);
+        this.state[id === 'accel' ? 'tAccel' : id === 'clutch' ? 'tClutch' : 'tBrake'] = v;
         fill.style.height = (v * 100) + '%';
       };
       el.addEventListener('pointerdown', (e) => { if (this.editing) return; e.preventDefault(); p = e.pointerId; el.setPointerCapture(p); el.classList.add('on'); setV(e); });
       el.addEventListener('pointermove', (e) => { if (e.pointerId === p) setV(e); });
-      const up = (e) => { if (e.pointerId !== p) return; p = null; el.classList.remove('on'); this.state[id === 'accel' ? 'tAccel' : 'tBrake'] = 0; fill.style.height = '0%'; };
+      const up = (e) => { if (e.pointerId !== p) return; p = null; el.classList.remove('on'); this.state[id === 'accel' ? 'tAccel' : id === 'clutch' ? 'tClutch' : 'tBrake'] = 0; fill.style.height = '0%'; };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     };
-    pedal('brake', 'TRAVÃO'); pedal('accel', 'ACELERAR');
+    pedal('brake', 'TRAVÃO'); pedal('accel', 'ACELERAR'); pedal('clutch', 'EMBRAIAG.');
     // buttons
     const tap = (id, cls, html, edge) => { const b = this.mk(id, 'btn ' + cls, html); this.tapable(b, () => this.edge(edge)); return b; };
     tap('gearUp', 'big gear', ICON.up, 'shiftUp');
@@ -137,6 +143,8 @@ export class Controls {
     tap('cam', 'small top', ICON.cam, 'cam');
     tap('pause', 'small top', ICON.pause, 'pause');
     this.modeBtn = tap('mode', 'small mode', '<b>A</b>', 'mode');
+    this.engineBtn = tap('engine', 'small engine', ICON.key + '<span class="lbl">CHAVE</span>', 'engine');
+    this.goalBtn = tap('goal', 'small goal', ICON.eye + '<span class="lbl">VER</span>', 'goal');
     this.applyLayout();
     this.applyMode();
   }
@@ -149,12 +157,17 @@ export class Controls {
   tapable(el, fn) {
     el.addEventListener('pointerdown', (e) => { if (this.editing) return; e.preventDefault(); el.classList.add('on'); fn(); setTimeout(() => el.classList.remove('on'), 120); });
   }
-  maxWheel() { return (Math.PI * 1.5) / (this.settings.steerSens || 1); }
+  // realistic: ~4.4 turns lock-to-lock like a real truck; arcade: 1.5 turns each side
+  maxWheel() { return (this.settings.sim === 'real' ? Math.PI * 4.4 : Math.PI * 1.5) / (this.settings.steerSens || 1); }
+  wheelLock() { return this.settings.steering === 'wheel' ? this.maxWheel() : (this.settings.sim === 'real' ? Math.PI * 4.4 : Math.PI * 1.5); }
+  showGoal(on) { this.goalBtn.style.display = on ? '' : 'none'; }
+  showEngine(on) { this.engineBtn.style.display = on ? '' : 'none'; }
   applyMode() {
     const m = this.settings.steering;
     this.els.wheel.style.display = m === 'wheel' ? '' : 'none';
     this.els.steerL.style.display = m === 'buttons' ? '' : 'none';
     this.els.steerR.style.display = m === 'buttons' ? '' : 'none';
+    this.els.clutch.style.display = this.settings.clutch && this.settings.transmission === 'manual' ? '' : 'none';
     this.root.style.setProperty('--ctl-op', this.settings.controlsOpacity);
     if (m === 'tilt') this.tilt.base = null;
   }
@@ -203,7 +216,10 @@ export class Controls {
   bindLook() {
     const area = document.getElementById('look-area');
     let p = null, lx = 0, ly = 0, pinch = new Map(), pd = 0;
+    let mside = null, mid = null, mx = 0, my = 0;
     area.addEventListener('pointerdown', (e) => {
+      const side = this.mirrorHit && this.mirrorHit(e.clientX, e.clientY);
+      if (side) { mside = side; mid = e.pointerId; mx = e.clientX; my = e.clientY; area.setPointerCapture(e.pointerId); return; }
       pinch.set(e.pointerId, [e.clientX, e.clientY]);
       if (pinch.size === 2) { const [a, b] = [...pinch.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]); }
       if (p !== null) return;
@@ -211,12 +227,13 @@ export class Controls {
       area.setPointerCapture(e.pointerId);
     });
     area.addEventListener('pointermove', (e) => {
+      if (e.pointerId === mid) { this.onMirrorDrag && this.onMirrorDrag(mside, e.clientX - mx, e.clientY - my); mx = e.clientX; my = e.clientY; return; }
       if (pinch.has(e.pointerId)) pinch.set(e.pointerId, [e.clientX, e.clientY]);
       if (pinch.size === 2) { const [a, b] = [...pinch.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); this.look.zoom += (pd - d) * 0.05; pd = d; return; }
       if (e.pointerId !== p) return;
       this.look.dx += e.clientX - lx; this.look.dy += e.clientY - ly; lx = e.clientX; ly = e.clientY;
     });
-    const up = (e) => { pinch.delete(e.pointerId); if (e.pointerId !== p) return; p = null; this.look.active = false; };
+    const up = (e) => { if (e.pointerId === mid) { mid = null; mside = null; this.onMirrorDragEnd && this.onMirrorDragEnd(); return; } pinch.delete(e.pointerId); if (e.pointerId !== p) return; p = null; this.look.active = false; };
     area.addEventListener('pointerup', up); area.addEventListener('pointercancel', up);
     area.addEventListener('wheel', (e) => { this.look.zoom += e.deltaY * 0.01; }, { passive: true });
     // mouse drag on desktop
@@ -225,7 +242,7 @@ export class Controls {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
-      const map = { KeyE: 'shiftUp', KeyQ: 'shiftDown', Space: 'park', KeyC: 'cam', KeyL: 'lights', KeyZ: 'blinkL', KeyX: 'blinkR', KeyF: 'hazard', KeyR: 'retarder', KeyT: 'couple', Escape: 'pause', KeyP: 'pause', KeyM: 'mode', KeyV: 'mirrors' };
+      const map = { KeyE: 'shiftUp', KeyQ: 'shiftDown', Space: 'park', KeyC: 'cam', KeyL: 'lights', KeyZ: 'blinkL', KeyX: 'blinkR', KeyF: 'hazard', KeyR: 'retarder', KeyT: 'couple', Escape: 'pause', KeyP: 'pause', KeyM: 'mode', KeyV: 'mirrors', KeyI: 'engine', KeyG: 'goal' };
       if (map[e.code]) { this.edge(map[e.code]); e.preventDefault(); }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -241,14 +258,17 @@ export class Controls {
   }
   calibrateTilt() { this.tilt.base = null; }
 
-  update(dt) {
+  update(dt, speed = 0) {
     const k = this.keys, s = this.state;
+    const real = this.settings.sim === 'real';
+    // realistic self-centring: caster returns the wheel only while rolling forward
+    const centre = real ? (speed > 0 ? 0.32 * speed : 0.04 * -speed) : 5.0;
     // steering
     let steer = 0;
     const kL = k.has('KeyA') || k.has('ArrowLeft'), kR = k.has('KeyD') || k.has('ArrowRight');
     if (this.settings.steering === 'wheel') {
-      if (!this.wheelHeld && this.settings.steerAssist !== false) {
-        const back = 5.0 * dt;
+      if (!this.wheelHeld && (real || this.settings.steerAssist !== false)) {
+        const back = centre * dt;
         this.wheelAngle = Math.abs(this.wheelAngle) < back ? 0 : this.wheelAngle - Math.sign(this.wheelAngle) * back;
       }
       steer = this.wheelAngle / this.maxWheel();
@@ -256,8 +276,9 @@ export class Controls {
     } else if (this.settings.steering === 'buttons') {
       const t = (s['btn1'] ? 1 : 0) - (s['btn-1'] ? 1 : 0);
       this.btnSteer = this.btnSteer || 0;
-      const rate = 1.6 * (this.settings.steerSens || 1);
+      const rate = (real ? 0.8 : 1.6) * (this.settings.steerSens || 1);
       if (t !== 0) this.btnSteer = clamp(this.btnSteer + t * rate * dt, -1, 1);
+      else if (real) { const back = centre / this.maxWheel() * 3 * dt; this.btnSteer = Math.abs(this.btnSteer) < back ? 0 : this.btnSteer - Math.sign(this.btnSteer) * back; }
       else this.btnSteer *= Math.max(0, 1 - dt * 4);
       steer = this.btnSteer;
     } else steer = this.tilt.value;
@@ -271,6 +292,7 @@ export class Controls {
     s.throttle = Math.max(s.tAccel || 0, kT ? 1 : 0);
     s.brake = Math.max(s.tBrake || 0, kB ? 1 : 0);
     s.horn = !!s.hornBtn || k.has('KeyH');
+    s.clutch = Math.max(s.tClutch || 0, k.has('ShiftLeft') ? 1 : 0);
     return s;
   }
   setIndicators(p) {
@@ -282,12 +304,14 @@ export class Controls {
     this.retBtn.classList.toggle('active', p.retarder > 0);
     this.retBtn.querySelector('.rlvl').textContent = p.retarder > 0 ? p.retarder : '';
     this.modeBtn.innerHTML = `<b>${p.auto ? 'A' : 'M'}</b>`;
+    this.engineBtn.classList.toggle('active', p.engineOn);
   }
   showCouple(mode) {
     // mode: null | 'couple' | 'decouple'
     const b = this.coupleBtn;
     b.style.display = mode ? '' : 'none';
-    if (mode) b.querySelector('span').textContent = mode === 'couple' ? 'ENGATAR' : 'DESENGATAR';
-    b.classList.toggle('ready', mode === 'couple');
+    const L = { couple: 'ENGATAR', decouple: 'DESENGATAR', lines: 'LIGAR AR/LUZ', linesOff: 'DESLIGAR AR/LUZ', legsUp: 'SUBIR APOIOS', legsDown: 'BAIXAR APOIOS', legsBusy: 'APOIOS…' };
+    if (mode) b.querySelector('span').textContent = L[mode] || mode;
+    b.classList.toggle('ready', mode === 'couple' || mode === 'lines' || mode === 'legsUp');
   }
 }

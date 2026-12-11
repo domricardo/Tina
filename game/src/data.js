@@ -70,4 +70,9 @@ export const DEFAULT_SETTINGS = {
   camera: 'chase',
   controlsOpacity: 0.85,
   dynamicRes: true,
+  sim: 'real', // real | arcade
+  clutch: false,
+  examCockpit: true,
+  mirrorFollow: false,
+  mirrorAdj: null,
 };

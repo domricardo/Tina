@@ -79,6 +79,10 @@ export class AudioSys {
     this.beep = ctx.createOscillator(); this.beep.type = 'square'; this.beep.frequency.value = 1150;
     this.beepG = ctx.createGain(); this.beepG.gain.value = 0;
     this.beep.connect(this.beepG); this.beepG.connect(this.master); this.beep.start();
+    // warning buzzer (low air / rollover risk)
+    this.buzz = ctx.createOscillator(); this.buzz.type = 'square'; this.buzz.frequency.value = 620;
+    this.buzzG = ctx.createGain(); this.buzzG.gain.value = 0;
+    this.buzz.connect(this.buzzG); this.buzzG.connect(this.master); this.buzz.start();
     this.enabled = true;
     this.birdT = 3;
     this.blinkState = false;
@@ -127,6 +131,12 @@ export class AudioSys {
   fail() { [392, 311, 233].forEach((f, i) => setTimeout(() => this.tone(f, 0.3, 'sawtooth', 0.1), i * 160)); }
   checkpoint() { this.tone(988, 0.12, 'sine', 0.15); setTimeout(() => this.tone(1318, 0.18, 'sine', 0.15), 90); }
   couple() { this.burst(0.25, 300, 'lowpass', 0.7); this.tone(70, 0.2, 'sine', 0.5); setTimeout(() => this.airBrake(0.6), 300); }
+  starter() {
+    if (!this.enabled) return;
+    for (let i = 0; i < 9; i++) setTimeout(() => { this.burst(0.09, 220, 'lowpass', 0.35, 1.2); this.tone(48, 0.08, 'sawtooth', 0.15); }, i * 120);
+    this.burst(1.1, 1800, 'bandpass', 0.06, 3);
+  }
+  stall() { this.tone(70, 0.5, 'sawtooth', 0.25, 25); this.burst(0.4, 200, 'lowpass', 0.4); }
   penalty() { this.tone(330, 0.18, 'square', 0.08); setTimeout(() => this.tone(262, 0.25, 'square', 0.08), 140); }
 
   update(dt, s) {
@@ -152,6 +162,8 @@ export class AudioSys {
     this.sqG.gain.setTargetAtTime(Math.min(0.3, s.skid * 0.4), t, 0.05);
     this.cabinFilter.frequency.setTargetAtTime(this.cabin ? 1400 : 5000, t, 0.1);
     this.hornG.gain.setTargetAtTime(s.horn ? (s.airhorn ? 0.22 : 0.12) : 0, t, 0.02);
+    const bz = s.buzzer && (Math.floor(performance.now() / 300) % 2 === 0);
+    this.buzzG.gain.setTargetAtTime(bz ? 0.035 : 0, t, 0.005);
     // reverse beeper
     const beepOn = s.reverse && (Math.floor(performance.now() / 450) % 2 === 0);
     this.beepG.gain.setTargetAtTime(beepOn ? 0.05 : 0, t, 0.005);
