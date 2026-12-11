@@ -19,21 +19,22 @@ const ICON = {
 };
 
 export const DEFAULT_LAYOUT = {
-  wheel: { x: 13, y: 70, s: 1 },
+  _v: 2,
+  wheel: { x: 13, y: 73, s: 1 },
   steerL: { x: 8, y: 80, s: 1 },
   steerR: { x: 22, y: 80, s: 1 },
   brake: { x: 80.5, y: 76, s: 1 },
   accel: { x: 92.5, y: 72, s: 1 },
   gearUp: { x: 70, y: 59, s: 1 },
   gearDown: { x: 70, y: 87, s: 1 },
-  park: { x: 80.5, y: 45, s: 1 },
+  park: { x: 69, y: 44, s: 1 },
   horn: { x: 29, y: 88, s: 1 },
   blinkL: { x: 38, y: 69, s: 1 },
   hazard: { x: 44, y: 69, s: 1 },
   blinkR: { x: 50, y: 69, s: 1 },
   lights: { x: 56, y: 69, s: 1 },
   retarder: { x: 62, y: 69, s: 1 },
-  couple: { x: 92.5, y: 40, s: 1 },
+  couple: { x: 60, y: 55, s: 1 },
   cam: { x: 25.5, y: 21, s: 1 },
   pause: { x: 25.5, y: 8, s: 1 },
   mode: { x: 70, y: 73, s: 1 },
@@ -60,7 +61,12 @@ export class Controls {
     this.bindLook();
     window.addEventListener('deviceorientation', (e) => this.onOrient(e));
   }
-  setLayout(l) { if (l) for (const k in l) if (this.layout[k]) Object.assign(this.layout[k], l[k]); this.applyLayout(); }
+  setLayout(l) {
+    // layouts saved before the bigger mirrors keep their own positions except for the controls the mirrors now cover
+    const old = l && l._v !== DEFAULT_LAYOUT._v;
+    if (l) for (const k in l) if (this.layout[k] && typeof this.layout[k] === 'object' && !(old && (k === 'park' || k === 'couple' || k === 'wheel'))) Object.assign(this.layout[k], l[k]);
+    this.applyLayout();
+  }
   resetLayout() { this.layout = JSON.parse(JSON.stringify(DEFAULT_LAYOUT)); this.applyLayout(); }
   edge(name) { this.edges[name] = true; }
   consume() { const e = this.edges; this.edges = {}; return e; }
@@ -99,6 +105,7 @@ export class Controls {
       acc += d; lastA = a;
       const max = this.maxWheel();
       this.wheelAngle = clamp(w0 + acc, -max, max);
+      this.drawWheel();
     });
     const up = (e) => { if (e.pointerId !== pid) return; pid = null; this.wheelHeld = false; };
     w.addEventListener('pointerup', up); w.addEventListener('pointercancel', up);
@@ -119,11 +126,11 @@ export class Controls {
         // clutch: touching presses it fully at the top, sliding down releases it progressively
         const v = id === 'clutch' ? clamp((1 - rel) * 1.35 - 0.05, 0, 1) : clamp(0.25 + 0.75 * (1 - rel) * 1.15, 0.25, 1);
         this.state[id === 'accel' ? 'tAccel' : id === 'clutch' ? 'tClutch' : 'tBrake'] = v;
-        fill.style.height = (v * 100) + '%';
+        fill.style.transform = `scaleY(${v.toFixed(3)})`;
       };
       el.addEventListener('pointerdown', (e) => { if (this.editing) return; e.preventDefault(); p = e.pointerId; el.setPointerCapture(p); el.classList.add('on'); setV(e); });
       el.addEventListener('pointermove', (e) => { if (e.pointerId === p) setV(e); });
-      const up = (e) => { if (e.pointerId !== p) return; p = null; el.classList.remove('on'); this.state[id === 'accel' ? 'tAccel' : id === 'clutch' ? 'tClutch' : 'tBrake'] = 0; fill.style.height = '0%'; };
+      const up = (e) => { if (e.pointerId !== p) return; p = null; el.classList.remove('on'); this.state[id === 'accel' ? 'tAccel' : id === 'clutch' ? 'tClutch' : 'tBrake'] = 0; fill.style.transform = 'scaleY(0)'; };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     };
     pedal('brake', 'TRAVÃO'); pedal('accel', 'ACELERAR'); pedal('clutch', 'EMBRAIAG.');
@@ -257,10 +264,14 @@ export class Controls {
     this.tilt.value = clamp((v - this.tilt.base) / (32 / (this.settings.steerSens || 1)), -1, 1);
   }
   calibrateTilt() { this.tilt.base = null; }
+  drawWheel() {
+    const d = Math.round(this.wheelAngle * 1800 / Math.PI) / 10;
+    if (d !== this._wd) { this._wd = d; this.wheelSvg.style.transform = `rotate(${d}deg)`; }
+  }
   // every new session starts with the steering wheel centred
   resetSteering() {
     this.wheelAngle = 0; this.wheelHeld = false; this.state.steer = 0; this.kbSteer = 0; this.btnSteer = 0;
-    if (this.wheelSvg) this.wheelSvg.style.transform = 'rotate(0deg)';
+    if (this.wheelSvg) this.drawWheel();
     if (this.settings.steering === 'tilt') this.tilt.base = null;
     this.tilt.value = 0;
   }
@@ -279,7 +290,7 @@ export class Controls {
         this.wheelAngle = Math.abs(this.wheelAngle) < back ? 0 : this.wheelAngle - Math.sign(this.wheelAngle) * back;
       }
       steer = this.wheelAngle / this.maxWheel();
-      this.wheelSvg.style.transform = `rotate(${this.wheelAngle * 180 / Math.PI}deg)`;
+      this.drawWheel();
     } else if (this.settings.steering === 'buttons') {
       const t = (s['btn1'] ? 1 : 0) - (s['btn-1'] ? 1 : 0);
       this.btnSteer = this.btnSteer || 0;
@@ -303,6 +314,10 @@ export class Controls {
     return s;
   }
   setIndicators(p) {
+    // only touch the DOM when something changed (per-frame DOM writes cost frames and input latency)
+    const key = [p.parking, p.blinker, p.hazard, p.lights, p.retarder, p.auto, p.engineOn].join('|');
+    if (key === this._indKey) return;
+    this._indKey = key;
     this.parkBtn.classList.toggle('active', p.parking);
     this.blinkLBtn.classList.toggle('active', p.blinker === -1);
     this.blinkRBtn.classList.toggle('active', p.blinker === 1);
@@ -316,6 +331,8 @@ export class Controls {
   showCouple(mode) {
     // mode: null | 'couple' | 'decouple'
     const b = this.coupleBtn;
+    if (mode === this._coupleMode) return;
+    this._coupleMode = mode;
     b.style.display = mode ? '' : 'none';
     const L = { couple: 'ENGATAR', decouple: 'DESENGATAR', lines: 'LIGAR AR/LUZ', linesOff: 'DESLIGAR AR/LUZ', legsUp: 'SUBIR APOIOS', legsDown: 'BAIXAR APOIOS', legsBusy: 'APOIOS…' };
     if (mode) b.querySelector('span').textContent = L[mode] || mode;

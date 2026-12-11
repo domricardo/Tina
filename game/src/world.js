@@ -1,6 +1,7 @@
 // World: terrain, road network, roundabout, town with traffic lights, industrial park,
 // truck stop, training yard, props, sky & lighting. Static geometry is merged per material.
 import * as THREE from 'three';
+import { tileStatic } from './perf.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { getTex } from './textures.js';
@@ -246,7 +247,23 @@ export class World {
       sidewalk: (() => { const m = std({ map: T.sidewalk, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); m.userData.noCast = true; return m; })(),
       mark: (() => { const m = std({ color: 0xf0f0ea, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); m.userData.noCast = true; return m; })(),
       markY: (() => { const m = std({ color: 0xf2c200, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }); m.userData.noCast = true; return m; })(),
-      grassGround: std({ map: T.grass, roughness: 1 }),
+      grassGround: (() => {
+        // break up the 12 m texture repeat with a large-scale sample of the same texture + soft colour drift
+        const m = std({ map: T.grass, roughness: 1 });
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+            vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+            vec3 macroA = texture2D( map, vMapUv * 0.083 + vec2(0.31, 0.17) ).rgb;
+            vec3 macroB = texture2D( map, vMapUv * 0.017 + vec2(0.7, 0.4) ).rgb;
+            float ma = dot(macroA, vec3(0.333)), mb = dot(macroB, vec3(0.333));
+            sampledDiffuseColor.rgb *= mix(0.78, 1.18, smoothstep(0.12, 0.4, ma));
+            sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb, sampledDiffuseColor.rgb * vec3(1.12, 1.0, 0.78), smoothstep(0.18, 0.36, mb));
+            diffuseColor *= sampledDiffuseColor;`);
+        };
+        m.customProgramCacheKey = () => 'grassMacro';
+        return m;
+      })(),
+      gravel: (() => { const m = std({ map: getTex('gravel'), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); m.userData.noCast = true; return m; })(),
       curb: std({ color: 0xbdbab3, roughness: 0.85, vertexColors: true }),
       wall: std({ color: 0xffffff, roughness: 0.85, vertexColors: true }),
       facadeOffice: std({ map: getTex('facadeOffice'), roughness: 0.4, metalness: 0.3, vertexColors: true }),
@@ -279,6 +296,7 @@ export class World {
     this.marks.build(this.scene, { cast: false });
     this.gm.build(this.scene, { cast: false });
     this.flushFrozen();
+    this.tileInfo = tileStatic(this.scene, { size: 300, minTris: 6000 });
     // map bounds
     const B = 575;
     this.box(0, B + 5, 1200, 10); this.box(0, -B - 5, 1200, 10); this.box(B + 5, 0, 10, 1200); this.box(-B - 5, 0, 10, 1200);
@@ -448,6 +466,8 @@ export class World {
     const ring = roundedRectPts(RING.half, RING.r, 24);
     this.ringPts = ring;
     this.addRoad(ring, RING.w, M.highway, true, 12);
+    // gravel shoulders either side of the motorway (drawn under the asphalt)
+    this.gm.add(ribbon(ring, RING.w + 3.2, 6, Y.paved, true), M.gravel);
     const E = RING.half - RING.w / 2 + 0.5; // inner edge
     const seg = (x0, z0, x1, z1, w, mat) => this.addRoad([[x0, z0], [x1, z1]], w, mat, false, 12);
     // avenues to roundabout

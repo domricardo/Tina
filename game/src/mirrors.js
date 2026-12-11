@@ -34,10 +34,10 @@ export class Mirrors {
     this.renderer = renderer;
     this.res = 512;
     this.rtL = this.makeRT(); this.rtR = this.makeRT();
-    this.camL = new THREE.PerspectiveCamera(26, 1.6, 0.3, 400);
-    this.camR = new THREE.PerspectiveCamera(26, 1.6, 0.3, 400);
-    this.camLW = new THREE.PerspectiveCamera(40, 3, 0.2, 200);
-    this.camRW = new THREE.PerspectiveCamera(40, 3, 0.2, 200);
+    this.camL = new THREE.PerspectiveCamera(26, 1.6, 0.3, 260);
+    this.camR = new THREE.PerspectiveCamera(26, 1.6, 0.3, 260);
+    this.camLW = new THREE.PerspectiveCamera(40, 3, 0.2, 90);
+    this.camRW = new THREE.PerspectiveCamera(40, 3, 0.2, 90);
     this.overlay = new THREE.Scene();
     this.ortho = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
     this.quadL = this.makeQuad(this.rtL, 1); this.quadR = this.makeQuad(this.rtR, -1);
@@ -52,7 +52,10 @@ export class Mirrors {
   }
   makeRT() {
     const h = Math.round(this.res * 0.9);
-    return new THREE.WebGLRenderTarget(this.res, h, { type: THREE.HalfFloatType, depthBuffer: true });
+    // 8-bit sRGB target: the GPU encodes/decodes for free, half the bandwidth of a float target
+    const rt = new THREE.WebGLRenderTarget(this.res, h, { type: THREE.UnsignedByteType, depthBuffer: true });
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
+    return rt;
   }
   makeQuad(rt, side) {
     const mat = new THREE.ShaderMaterial({
@@ -83,8 +86,8 @@ export class Mirrors {
   }
   layout(W, H) {
     // big mirror assemblies in the top corners, scaled to screen
-    const h = Math.round(clamp(H * 0.39, 100, 280));
-    const w = Math.round(h * 1.12);
+    const h = Math.round(clamp(H * 0.45, 110, 340));
+    const w = Math.round(h * 1.0);
     const m = Math.round(H * 0.02);
     this.rect = { w, h };
     this.ortho.left = 0; this.ortho.right = W; this.ortho.top = H; this.ortho.bottom = 0; this.ortho.updateProjectionMatrix();
@@ -132,14 +135,23 @@ export class Mirrors {
     const f = this.frame;
     const hideL = tm.mirror.L, hideR = tm.mirror.R;
     hideL.visible = false; hideR.visible = false;
-    if (every <= 1 || f % 2 === 0) this.renderInto(this.rtL, this.camL, false);
-    if (every <= 1 || f % 2 === 1) this.renderInto(this.rtR, this.camR, false);
-    // wide-angle mirrors at half rate, alternating sides
-    const wf = every <= 1 ? f % 2 : f % 4;
-    if (wf === 0) this.renderInto(this.rtL, this.camLW, true);
-    if (wf === 1) this.renderInto(this.rtR, this.camRW, true);
+    // the cockpit interior is never seen in the mirrors, the outer cab shell is
+    const iv = tm.interior ? tm.interior.visible : false, sv = tm.shell ? tm.shell.visible : true;
+    if (tm.interior) tm.interior.visible = false;
+    if (tm.shell) tm.shell.visible = true;
+    // one main mirror per frame (each side at half the frame rate), wide-angle glasses at a quarter;
+    // on low/medium everything runs at half that rate. Keeps the extra scene passes to ~1.5 per frame.
+    const step = every <= 1 ? f : (f % 2 === 0 ? f / 2 : -1);
+    if (step >= 0) {
+      if (step % 2 === 0) this.renderInto(this.rtL, this.camL, false); else this.renderInto(this.rtR, this.camR, false);
+      const wf = step % 4;
+      if (wf === 1) this.renderInto(this.rtL, this.camLW, true);
+      if (wf === 3) this.renderInto(this.rtR, this.camRW, true);
+    }
     r.setRenderTarget(null);
     hideL.visible = true; hideR.visible = true;
+    if (tm.interior) tm.interior.visible = iv;
+    if (tm.shell) tm.shell.visible = sv;
   }
   drawOverlay() {
     if (!this.visible) return;

@@ -31,6 +31,16 @@ export class HUD {
     const m = Math.round(H * 0.02);
     document.documentElement.style.setProperty('--mirror-w', (this.game.settings.hudMirrors ? mr.w + m * 2 : m) + 'px');
     document.documentElement.style.setProperty('--mirror-h', mr.h + 'px');
+    // labels under the HUD mirrors
+    if (!this.mLab) {
+      this.mLab = ['ESQUERDO', 'DIREITO'].map(t => { const d = document.createElement('div'); d.className = 'mirror-label'; d.textContent = t; document.getElementById('hud').appendChild(d); return d; });
+    }
+    const on = this.game.settings.hudMirrors;
+    this.mLab.forEach((d, i) => {
+      d.style.display = on ? '' : 'none';
+      d.style.width = mr.w + 'px'; d.style.top = (m + mr.h + 3) + 'px';
+      d.style.left = i === 0 ? m + 'px' : ''; d.style.right = i === 1 ? m + 'px' : '';
+    });
   }
   buildMap(world) {
     const S = 1200, c = document.createElement('canvas'); c.width = S; c.height = S;
@@ -72,34 +82,39 @@ export class HUD {
   update(dt, g) {
     this.t += dt;
     const p = g.phys;
+    // DOM writes only when a value changes (each write forces style/layout work in the WebView)
+    const q = this._q || (this._q = { mo: this.bar.querySelector('.mo'), mtime: this.bar.querySelector('.mtime'), mscore: this.bar.querySelector('.mscore'), arr: this.navEl.querySelector('.arr'), nd: this.navEl.querySelector('.nd'), nl: this.navEl.querySelector('.nl') });
+    const txt = (el, v) => { v = String(v); if (el._t !== v) { el._t = v; el.textContent = v; } };
+    const cls = (el, c, on) => { const k = '_c' + c; if (el[k] !== on) { el[k] = on; el.classList.toggle(c, on); } };
+    const sty = (el, k, v) => { const kk = '_s' + k; if (el[kk] !== v) { el[kk] = v; el.style[k] = v; } };
     // mission bar
     const run = g.mission;
     if (run) {
-      this.bar.querySelector('.mo').textContent = run.objective;
+      txt(q.mo, run.objective);
       const lim = run.def.timeLimit;
-      this.bar.querySelector('.mtime').textContent = lim ? fmtTime(lim - run.time) : fmtTime(run.time);
-      this.bar.querySelector('.mtime').classList.toggle('warn', !!lim && lim - run.time < 60);
-      this.bar.querySelector('.mscore').textContent = Math.max(0, Math.round(run.score));
+      txt(q.mtime, lim ? fmtTime(lim - run.time) : fmtTime(run.time));
+      cls(q.mtime, 'warn', !!lim && lim - run.time < 60);
+      txt(q.mscore, Math.max(0, Math.round(run.score)));
     } else if (g.free) {
-      this.bar.querySelector('.mo').textContent = `Modo livre • ${(g.free.dist / 1000).toFixed(1)} km • +${Math.round(g.free.earn)} €`;
-      this.bar.querySelector('.mtime').textContent = fmtTime(g.free.time);
-      this.bar.querySelector('.mscore').textContent = '';
+      txt(q.mo, `Modo livre • ${(g.free.dist / 1000).toFixed(1)} km • +${Math.round(g.free.earn)} €`);
+      txt(q.mtime, fmtTime(g.free.time));
+      txt(q.mscore, '');
     }
     // speed limit
     const lim = g.world.speedLimitAt(p.x, p.z);
     if (lim !== this._lim) { this._lim = lim; this.limitEl.textContent = lim; }
-    this.limitEl.classList.toggle('over', p.speedKmh > lim + 3);
+    cls(this.limitEl, 'over', p.speedKmh > lim + 3);
     // nav arrow
     const tgt = run ? run.target : null;
     if (tgt) {
-      this.navEl.style.display = '';
+      sty(this.navEl, 'display', '');
       const dx = tgt.x - p.x, dz = tgt.z - p.z;
       const ang = Math.atan2(dx, dz) - p.h; // relative, left positive
-      this.navEl.querySelector('.arr').style.transform = `rotate(${-ang * 180 / Math.PI}deg)`;
+      sty(q.arr, 'transform', `rotate(${Math.round(-ang * 180 / Math.PI)}deg)`);
       const dist = Math.hypot(dx, dz);
-      this.navEl.querySelector('.nd').textContent = dist > 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m';
-      this.navEl.querySelector('.nl').textContent = tgt.label;
-    } else this.navEl.style.display = 'none';
+      txt(q.nd, dist > 1000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m');
+      txt(q.nl, tgt.label);
+    } else sty(this.navEl, 'display', 'none');
     this.frameCount = (this.frameCount || 0) + 1;
     if (this.frameCount % 2 === 0) this.drawCluster(p, g);
     if (this.frameCount % 2 === 1) this.drawMinimap(p, g, tgt);

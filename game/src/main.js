@@ -35,7 +35,7 @@ class Game {
     r.toneMappingExposure = 1.0;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = S.quality === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     r.shadowMap.autoUpdate = false;
     setMaxAniso(Math.min(8, r.capabilities.getMaxAnisotropy()));
     this.scene = new THREE.Scene();
@@ -725,7 +725,14 @@ class Game {
       r.render(st.scene, st.cam);
       return;
     }
-    if (r.shadowMap.enabled) r.shadowMap.needsUpdate = true;
+    if (r.shadowMap.enabled) {
+      // redraw the shadow map when the rig moved, otherwise every 3rd frame (traffic, sun)
+      const p = this.phys, sm = this._sm || (this._sm = { x: 1e9, z: 1e9, h: 0, n: 0 });
+      sm.n++;
+      if (Math.abs(p.x - sm.x) + Math.abs(p.z - sm.z) > 0.02 || Math.abs(p.h - sm.h) > 0.002 || sm.n >= 3 || this.state !== 'playing') {
+        sm.x = p.x; sm.z = p.z; sm.h = p.h; sm.n = 0; r.shadowMap.needsUpdate = true;
+      }
+    }
     const play = this.state === 'playing' || this.state === 'ending' || this.state === 'paused' || this.state === 'results';
     if (play && (this.settings.hudMirrors || this.rig.mode === 'cockpit')) {
       if (this.state !== 'paused') this.mirrors.update(dt, this.phys, this.tm);

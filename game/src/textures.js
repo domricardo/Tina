@@ -123,11 +123,19 @@ export function buildTextures() {
   // Grass
   {
     const c = canvas(512, 512), x = c.getContext('2d');
-    noiseFill(x, 512, 512, [70, 102, 44], 0.1, 51, 0.3);
+    noiseFill(x, 512, 512, [74, 92, 46], 0.1, 51, 0.3);
     const r = mulberry32(9);
-    for (let i = 0; i < 9000; i++) { const g = 80 + r() * 80; x.fillStyle = `rgba(${g * 0.6},${g},${g * 0.35},0.35)`; x.fillRect(r() * 512, r() * 512, 1, 2 + r() * 3); }
+    for (let i = 0; i < 9000; i++) { const g = 70 + r() * 75; x.fillStyle = `rgba(${g * 0.7},${g * 0.92},${g * 0.42},0.33)`; x.fillRect(r() * 512, r() * 512, 1, 2 + r() * 3); }
     for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(120,110,60,${0.08 * r()})`; x.beginPath(); x.arc(r() * 512, r() * 512, 10 + r() * 40, 0, 7); x.fill(); }
     cache.grass = toTex(c);
+  }
+  // Gravel shoulder
+  {
+    const c = canvas(256, 256), x = c.getContext('2d');
+    noiseFill(x, 256, 256, [112, 106, 96], 0.22, 61, 0.15);
+    const r = mulberry32(17);
+    for (let i = 0; i < 2500; i++) { const g = 70 + r() * 110; x.fillStyle = `rgba(${g},${g * 0.95},${g * 0.88},0.5)`; x.fillRect(r() * 256, r() * 256, 1 + r() * 2, 1 + r() * 2); }
+    cache.gravel = toTex(c);
   }
   // Facades: 12 m wide x 9 m tall tile
   const facade = (bg, win, frame, seed, style) => {
