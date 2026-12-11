@@ -122,8 +122,8 @@ export const MISSIONS = [
   {
     id: 'm10', cat: 'Entregas', title: 'Volta ao Anel', level: 3, trailer: 'curtain', cargo: 20000,
     desc: 'Completa uma volta à autoestrada circular dentro do tempo, sem danos e respeitando o limite.',
-    spawn: { x: 448.1, z: -260, h: 0 }, par: 200, timeLimit: 330,
-    checkpoints: [[448.1, 250], [250, 448.1], [-250, 448.1], [-448.1, 250], [-448.1, -250], [-250, -448.1], [250, -448.1], [448.1, -200]],
+    spawn: { x: 447.85, z: -260, h: 0 }, par: 200, timeLimit: 330,
+    checkpoints: [[447.85, 250], [250, 447.85], [-250, 447.85], [-447.85, 250], [-447.85, -250], [-250, -447.85], [250, -447.85], [447.85, -200]],
     cpRadius: 8, rules: true,
     reward: { xp: 900, cr: 5500 },
   },

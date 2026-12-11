@@ -8,7 +8,7 @@ import { SpatialGrid, makeOBB, mulberry32, clamp, smoothstep } from './util.js';
 import { buildTractor, buildTrailer, sharedMaterials } from './truckModel.js';
 import { TRUCKS } from './data.js';
 
-export const RING = { half: 450, r: 100, w: 15 };
+export const RING = { half: 450, r: 100, w: 19 };
 const Y = { ground: 0, paved: 0.03, road: 0.06, patch: 0.08, mark: 0.1 };
 
 // ---------------------------------------------------------------- merge helper w/ vertex colours
@@ -451,14 +451,14 @@ export class World {
     const E = RING.half - RING.w / 2 + 0.5; // inner edge
     const seg = (x0, z0, x1, z1, w, mat) => this.addRoad([[x0, z0], [x1, z1]], w, mat, false, 12);
     // avenues to roundabout
-    seg(0, 27, 0, E, 10, M.road2); seg(0, -27, 0, -E, 10, M.road2);
-    seg(27, 0, E, 0, 10, M.road2); seg(-27, 0, -E, 0, 10, M.road2);
+    seg(0, 27, 0, E, 11, M.road2); seg(0, -27, 0, -E, 11, M.road2);
+    seg(27, 0, E, 0, 11, M.road2); seg(-27, 0, -E, 0, 11, M.road2);
     // town streets
-    for (const x of [-160, -310]) seg(x, 5, x, E, 9, M.street);
-    for (const z of [160, 310]) seg(-5, z, -E, z, 9, M.street);
+    for (const x of [-160, -310]) seg(x, 5, x, E, 10, M.street);
+    for (const z of [160, 310]) seg(-5, z, -E, z, 10, M.street);
     // industrial roads
-    seg(5, 200, E, 200, 10, M.road2);
-    seg(230, 5, 230, E, 10, M.road2);
+    seg(5, 200, E, 200, 11, M.road2);
+    seg(230, 5, 230, E, 11, M.road2);
     // driveways
     seg(100, -5, 100, -52, 10, M.road2);
     seg(5, -240, 42, -240, 10, M.road2);
@@ -466,20 +466,20 @@ export class World {
     seg(-5, -240, -42, -240, 10, M.road2);
     // patches (junctions)
     const P = (x, z, w, d) => this.addPatch(x, z, w, d);
-    for (const [x, z] of [[0, 450], [0, -450], [-160, 450], [-310, 450], [230, 450]]) P(x, z, 12, RING.w + 1);
-    for (const [x, z] of [[450, 0], [-450, 0], [-450, 160], [-450, 310], [450, 200]]) P(x, z, RING.w + 1, 12);
-    for (const x of [-160, -310]) P(x, 0, 11, 12);
-    for (const z of [160, 310]) P(0, z, 12, 11);
-    P(0, 200, 12, 12); P(230, 0, 12, 12); P(230, 200, 12, 12);
+    for (const [x, z] of [[0, 450], [0, -450], [-160, 450], [-310, 450], [230, 450]]) P(x, z, 13, RING.w + 1);
+    for (const [x, z] of [[450, 0], [-450, 0], [-450, 160], [-450, 310], [450, 200]]) P(x, z, RING.w + 1, 13);
+    for (const x of [-160, -310]) P(x, 0, 12, 13);
+    for (const z of [160, 310]) P(0, z, 13, 12);
+    P(0, 200, 13, 13); P(230, 0, 13, 13); P(230, 200, 13, 13);
     P(100, 0, 12, 12); P(-240, 0, 12, 12); P(0, -240, 12, 12);
-    for (const x of [-160, -310]) for (const z of [160, 310]) P(x, z, 11, 11);
+    for (const x of [-160, -310]) for (const z of [160, 310]) P(x, z, 12, 12);
     this.intersections = [[-160, 160], [-310, 160], [-160, 310], [-310, 310]];
     // stop lines at T junctions (minor approach)
     const stop = (x, z, w, d) => { const g = flatQuad(x - w / 2, z - d / 2, x + w / 2, z + d / 2, Y.mark, 1); this.marks.add(g, M.mark); };
     this.marks = new Merger();
-    for (const x of [-160, -310]) { stop(x - 2.25, 6.6, 4.3, 0.4); stop(x + 2.25, E - 2.6 - 6.5, 4.3, 0.4); }
-    for (const z of [160, 310]) { stop(-6.6, z + 2.25, 0.4, 4.3); }
-    stop(-2.5, E - 6.6, 5, 0.4); stop(2.5, -E + 6.6, 5, 0.4); stop(E - 6.6, -2.5, 0.4, 5); stop(-E + 6.6, 2.5, 0.4, 5);
+    for (const x of [-160, -310]) { stop(x - 2.5, 7.1, 4.8, 0.4); stop(x + 2.5, E - 2.6 - 6.5, 4.8, 0.4); }
+    for (const z of [160, 310]) { stop(-7.1, z + 2.5, 0.4, 4.8); }
+    stop(-2.75, E - 6.6, 5.3, 0.4); stop(2.75, -E + 6.6, 5.3, 0.4); stop(E - 6.6, -2.75, 0.4, 5.3); stop(-E + 6.6, 2.75, 0.4, 5.3);
     // crosswalks at town intersections
     for (const [cx, cz] of this.intersections) {
       for (const [dx, dz, horiz] of [[0, 8, true], [0, -8, true], [8, 0, false], [-8, 0, false]]) {
@@ -515,7 +515,9 @@ export class World {
   buildAreas() {
     const M = this.mats;
     // training yard
-    this.area(-430, -430, -40, -40, M.concrete, 'yard');
+    // (the south-west corner is cut so the concrete stays clear of the motorway curve)
+    this.area(-430, -385, -40, -40, M.concrete, 'yard');
+    this.area(-385, -430, -40, -385, M.concrete, 'yard');
     // truck stop lot
     this.area(40, -400, 420, -50, M.asphalt, 'lot');
     // industrial yards
@@ -561,8 +563,8 @@ export class World {
   buildTown() {
     this.bm = new Merger();
     const M = this.mats;
-    const xs = [[-442, -315], [-305, -165], [-155, -6]];
-    const zs = [[6, 155], [165, 305], [315, 442]];
+    const xs = [[-436, -315], [-305, -165], [-155, -6.5]];
+    const zs = [[6.5, 155], [165, 305], [315, 436]];
     const kinds = ['resid', 'office', 'brick', 'resid'];
     const tints = [0xffffff, 0xf3e6d0, 0xe0e8f0, 0xffe8e0, 0xe8f0e0];
     let bi = 0;
@@ -570,18 +572,26 @@ export class World {
       bi++;
       // sidewalk ring + curb
       const sw = 4;
+      // sidewalks and curbs in ~6 m pieces, dropping any piece that would reach the ring road's curve
+      const piece = (a, b, c, d, fn) => {
+        const nx = Math.max(1, Math.round((c - a) / 6)), nz = Math.max(1, Math.round((d - b) / 6));
+        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+          const p0 = a + (c - a) * i / nx, p1 = a + (c - a) * (i + 1) / nx, q0 = b + (d - b) * j / nz, q1 = b + (d - b) * (j + 1) / nz;
+          if (this.insideRing(p0, q0, p1, q1, 0.6)) fn(p0, q0, p1, q1);
+        }
+      };
       for (const [a, b, c, d] of [[bx0, bz0, bx1, bz0 + sw], [bx0, bz1 - sw, bx1, bz1], [bx0, bz0 + sw, bx0 + sw, bz1 - sw], [bx1 - sw, bz0 + sw, bx1, bz1 - sw]]) {
-        const g = flatQuad(a, b, c, d, 0.14, 2);
-        this.bm.add(g, M.sidewalk, 0xffffff);
+        piece(a, b, c, d, (p0, q0, p1, q1) => this.bm.add(flatQuad(p0, q0, p1, q1, 0.14, 2), M.sidewalk, 0xffffff));
       }
-      this.bm.add(new THREE.BoxGeometry(bx1 - bx0, 0.14, 0.25), M.curb, 0xffffff, (bx0 + bx1) / 2, 0.07, bz0);
-      this.bm.add(new THREE.BoxGeometry(bx1 - bx0, 0.14, 0.25), M.curb, 0xffffff, (bx0 + bx1) / 2, 0.07, bz1);
-      this.bm.add(new THREE.BoxGeometry(0.25, 0.14, bz1 - bz0), M.curb, 0xffffff, bx0, 0.07, (bz0 + bz1) / 2);
-      this.bm.add(new THREE.BoxGeometry(0.25, 0.14, bz1 - bz0), M.curb, 0xffffff, bx1, 0.07, (bz0 + bz1) / 2);
+      piece(bx0, bz0 - 0.125, bx1, bz0 + 0.125, (p0, q0, p1, q1) => this.bm.add(new THREE.BoxGeometry(p1 - p0, 0.14, 0.25), M.curb, 0xffffff, (p0 + p1) / 2, 0.07, bz0));
+      piece(bx0, bz1 - 0.125, bx1, bz1 + 0.125, (p0, q0, p1, q1) => this.bm.add(new THREE.BoxGeometry(p1 - p0, 0.14, 0.25), M.curb, 0xffffff, (p0 + p1) / 2, 0.07, bz1));
+      piece(bx0 - 0.125, bz0, bx0 + 0.125, bz1, (p0, q0, p1, q1) => this.bm.add(new THREE.BoxGeometry(0.25, 0.14, q1 - q0), M.curb, 0xffffff, bx0, 0.07, (q0 + q1) / 2));
+      piece(bx1 - 0.125, bz0, bx1 + 0.125, bz1, (p0, q0, p1, q1) => this.bm.add(new THREE.BoxGeometry(0.25, 0.14, q1 - q0), M.curb, 0xffffff, bx1, 0.07, (q0 + q1) / 2));
       if (bi === 5) { this.parks = this.parks || []; this.parks.push([bx0 + 8, bz0 + 8, bx1 - 8, bz1 - 8]); continue; } // park
       // buildings around perimeter
       const m = 7;
       const place = (x0, z0, x1, z1) => {
+        if (!this.insideRing(x0, z0, x1, z1, 5)) return; // keep clear of the motorway curve
         const kind = kinds[Math.floor(this.rnd() * kinds.length)];
         const h = kind === 'office' ? 18 + Math.floor(this.rnd() * 4) * 9 : 9 + Math.floor(this.rnd() * 3) * 3;
         this.building(x0, z0, x1, z1, h, kind, tints[Math.floor(this.rnd() * tints.length)]);
@@ -799,9 +809,9 @@ export class World {
     this.bm = new Merger();
     const M = this.mats;
     // training building with docks on north face
-    this.building(-412, -432, -250, -412, 10, 'metal', 0xe8e0d0);
-    this.docks.yard = [-395, -370, -345, -320, -295, -270];
-    this.dockWall(-412, -250, -412, 1, this.docks.yard);
+    this.building(-384, -432, -250, -412, 10, 'metal', 0xe8e0d0);
+    this.docks.yard = [-370, -345, -320, -295, -270];
+    this.dockWall(-384, -250, -412, 1, this.docks.yard);
     // control tower / office
     this.building(-80, -110, -50, -80, 9, 'office', 0xffffff);
     // permanent bays (parallel parking lane along west edge)
@@ -1099,16 +1109,28 @@ export class World {
     for (const x of [-160, -310]) S(x, 22, 0, 'limit', '50', 6);
     for (const z of [160, 310]) S(-22, z, -H, 'limit', '50', 6);
     S(18, 200, H, 'limit', '40'); S(230, 18, 0, 'limit', '40');
-    S(450, -300, 0, 'limit', '90', 9.5); S(-450, 300, PI, 'limit', '90', 9.5); S(300, 450, -H, 'limit', '90', 9.5); S(-300, -450, H, 'limit', '90', 9.5);
+    S(450, -300, 0, 'limit', '90', 11.5); S(-450, 300, PI, 'limit', '90', 11.5); S(300, 450, -H, 'limit', '90', 11.5); S(-300, -450, H, 'limit', '90', 11.5);
     S(0, 90, PI, 'dir', 'Cidade ←|Formação ↓', 7, 3); S(0, -90, 0, 'dir', '!Zona Industrial ↑|Paragem →', 7, 3);
     S(90, 0, -H, 'dir', 'Centro ↑|Paragem ←', 7, 3); S(-90, 0, H, 'dir', 'Cidade ←|Formação →', 7, 3);
-    S(450, 170, 0, 'dir', '!Zona Industrial|←', 9.5, 3); S(70, 0, H, 'dir', 'Paragem de|Camiões →', 7, 3);
+    S(450, 170, 0, 'dir', '!Zona Industrial|←', 11.5, 3); S(70, 0, H, 'dir', 'Paragem de|Camiões →', 7, 3);
     S(-200, 0, -H, 'dir', 'Centro de|Formação ←', 7, 3);
     S(100, -44, PI, 'limit', '20', 6.5); S(-240, -44, PI, 'limit', '20', 6.5); S(36, -240, H, 'limit', '20', 6.5); S(-36, -240, -H, 'limit', '20', 6.5);
     bm.build(this.scene); sm.build(this.scene, { cast: false });
   }
 
   // ---------------------------------------------------------------- queries
+  // signed distance to the ring centre line (negative = inside the ring)
+  ringSD(x, z) {
+    const h = RING.half - RING.r;
+    const qx = Math.abs(x) - h, qz = Math.abs(z) - h;
+    return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - RING.r;
+  }
+  // true when a rectangle keeps `m` metres of clearance inside the ring road
+  insideRing(x0, z0, x1, z1, m = 3) {
+    const lim = -(RING.w / 2 + m);
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (this.ringSD(x0 + (x1 - x0) * i / 4, z0 + (z1 - z0) * j / 4) > lim) return false;
+    return true;
+  }
   ringDistance(x, z) {
     const h = RING.half - RING.r;
     const qx = Math.abs(x) - h, qz = Math.abs(z) - h;
@@ -1116,7 +1138,7 @@ export class World {
     return Math.abs(out - RING.r);
   }
   speedLimitAt(x, z) {
-    if (this.ringDistance(x, z) < 9) {
+    if (this.ringDistance(x, z) < 11) {
       const h = RING.half - RING.r;
       return Math.abs(x) > h - 40 && Math.abs(z) > h - 40 ? 60 : 90; // curves: 60
     }

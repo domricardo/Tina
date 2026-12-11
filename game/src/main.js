@@ -671,10 +671,10 @@ class Game {
     // lane changes & wrong way on the ring motorway
     const dRing = W.ringDistance(fx, fz);
     let wrong = false;
-    if (dRing < 8 && p.v > 2) {
+    if (dRing < 10 && p.v > 2) {
       wrong = dRing > 0.8 && W.ringDistance(fx + rx, fz + rz) < dRing;
       if (!wrong) {
-        const lane = R.lane < 0 ? (dRing > 3.65 ? 1 : 0) : (dRing > 4.3 ? 1 : dRing < 3.0 ? 0 : R.lane);
+        const lane = R.lane < 0 ? (dRing > 4.25 ? 1 : 0) : (dRing > 4.9 ? 1 : dRing < 3.6 ? 0 : R.lane);
         if (R.lane >= 0 && lane !== R.lane && od > R.laneCool) {
           if (od - Math.max(R.blinkAt['-1'], R.blinkAt['1']) > 45) this.penalize('lane', 30, 'Mudança de faixa sem sinalizar', 50);
           R.laneCool = od + 25;

@@ -75,21 +75,22 @@ export function buildTextures() {
     for (let i = 0; i < 1500; i++) { x.fillStyle = `rgba(60,60,62,${0.3 * r()})`; x.fillRect(r() * 512, r() * 512, 2, 2); }
     return toTex(c);
   };
-  const hwW = 15;
+  // 19 m motorway: per direction 1 m shoulder + 2 lanes of 4.25 m
+  const hwW = 19;
   cache.roadHighway = roadTex([
-    { u: 0.6 / hwW, type: 'solid', roadW: hwW, w: 0.2 },
-    { u: (0.6 + 3.45) / hwW, type: 'dash', roadW: hwW, w: 0.15 },
-    { u: 0.5, type: 'double', roadW: hwW, w: 0.13 },
-    { u: (hwW - 0.6 - 3.45) / hwW, type: 'dash', roadW: hwW, w: 0.15 },
-    { u: (hwW - 0.6) / hwW, type: 'solid', roadW: hwW, w: 0.2 },
+    { u: 1.0 / hwW, type: 'solid', roadW: hwW, w: 0.22 },
+    { u: (hwW / 2 - 4.25) / hwW, type: 'dash', roadW: hwW, w: 0.16 },
+    { u: 0.5, type: 'double', roadW: hwW, w: 0.14 },
+    { u: (hwW / 2 + 4.25) / hwW, type: 'dash', roadW: hwW, w: 0.16 },
+    { u: (hwW - 1.0) / hwW, type: 'solid', roadW: hwW, w: 0.22 },
   ], 21);
-  const rW = 10;
+  const rW = 11;
   cache.road2 = roadTex([
     { u: 0.4 / rW, type: 'solid', roadW: rW, w: 0.15 },
     { u: 0.5, type: 'dash', roadW: rW, w: 0.14, dash: 0.35 },
     { u: (rW - 0.4) / rW, type: 'solid', roadW: rW, w: 0.15 },
   ], 22);
-  const sW = 9;
+  const sW = 10;
   cache.street = roadTex([
     { u: 0.3 / sW, type: 'solid', roadW: sW, w: 0.12 },
     { u: 0.5, type: 'dash', roadW: sW, w: 0.12, dash: 0.25 },

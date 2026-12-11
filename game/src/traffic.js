@@ -104,8 +104,8 @@ export class Traffic {
     scene.add(this.group);
     const c = RING.half, r = RING.r;
     this.lanes = [
-      new Lane(c - 1.9, r - 1.9, false), new Lane(c - 5.4, r - 5.4, false),
-      new Lane(c + 1.9, r + 1.9, true), new Lane(c + 5.4, r + 5.4, true),
+      new Lane(c - 2.15, r - 2.15, false), new Lane(c - 6.4, r - 6.4, false),
+      new Lane(c + 2.15, r + 2.15, true), new Lane(c + 6.4, r + 6.4, true),
     ];
     this.geo = { car: carGeometry('car'), van: carGeometry('van') };
     this.mat = carMaterial();
