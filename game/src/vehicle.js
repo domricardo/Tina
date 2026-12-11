@@ -112,7 +112,10 @@ export class TruckPhysics {
   }
   startEngine() {
     if (this.engineOn || this.cranking > 0) return 'on';
-    if (this.gear !== 0 && !(this.clutchManual && !this.auto && this.clutch > 0.8)) return 'gear';
+    if (this.gear !== 0) {
+      if (this.clutchManual && !this.auto) { if (this.clutch < 0.8) return 'gear'; }
+      else { this.gear = 0; this.driveMode = 'N'; this.events.push({ type: 'autoNeutral' }); } // gearbox goes to N by itself
+    }
     this.cranking = 1.1;
     this.events.push({ type: 'crank' });
     return 'ok';
@@ -186,10 +189,11 @@ export class TruckPhysics {
     if (this.shiftTimer > 0) return;
     if (this.auto) {
       // D <-> R directly when (almost) stopped; N in between only when moving
+      // selector order R - N - D (always passes through neutral)
       let next;
       if (this.driveMode === 'N') next = dir > 0 ? 'D' : 'R';
-      else if (this.driveMode === 'D') next = dir > 0 ? 'D' : (Math.abs(this.v) < 1.0 ? 'R' : 'N');
-      else next = dir < 0 ? 'R' : (Math.abs(this.v) < 1.0 ? 'D' : 'N');
+      else if (this.driveMode === 'D') next = dir > 0 ? 'D' : 'N';
+      else next = dir < 0 ? 'R' : 'N';
       if (next === this.driveMode) return;
       if ((next === 'R' && this.v > 1.0) || (next === 'D' && this.v < -1.0)) { this.events.push({ type: 'grind' }); return; }
       this.driveMode = next;
@@ -236,7 +240,7 @@ export class TruckPhysics {
       this.rpm = 180 + Math.random() * 60;
       if (this.cranking <= 0) { this.engineOn = true; this.stalled = false; this.rpm = 900; this.events.push({ type: 'started' }); }
     }
-    if (this.engineOn) this.air = Math.min(8.5, this.air + (0.18 + this.rpm / 2000 * 0.5) * dt);
+    if (this.engineOn) this.air = Math.min(8.5, this.air + (0.45 + this.rpm / 2000 * 0.6) * dt);
     else this.air = Math.max(0, this.air - 0.004 * dt);
     const lowAir = this.air < 5.5;
     if (lowAir !== this.lowAir) { this.lowAir = lowAir; this.events.push({ type: 'lowAir', on: lowAir }); }

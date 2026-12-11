@@ -119,7 +119,7 @@ class Game {
     p.configureSRT();
     if (p.realistic) {
       // real start-up: engine off, neutral, air pressure still building
-      p.engineOn = false; p.rpm = 0; p.air = 4.4; p.gear = 0; p.driveMode = 'N';
+      p.engineOn = false; p.rpm = 0; p.air = 6.8; p.gear = 0; p.driveMode = 'N';
     }
     this.tm.group.rotation.order = 'YXZ';
     if (this.trm) this.trm.group.rotation.order = 'YXZ';
@@ -203,7 +203,7 @@ class Game {
     this.redPrev = null; this.speedT = 0; this.speedNext = 0; this.jackT = 0;
     this.blinkSteerPeak = 0;
     this.controls.showCouple(null);
-    this.hud.toast(this.phys.realistic ? 'Liga o motor (CHAVE), espera pela pressão do ar e solta o travão (P)' : (this.mission ? 'Solta o travão de estacionamento (P) para começar' : 'Bom trabalho na estrada!'), 'good');
+    this.hud.toast(this.phys.realistic ? 'Liga o motor (botão CHAVE), mete D e solta o travão (P)' : (this.mission ? 'Solta o travão de estacionamento (P) para começar' : 'Bom trabalho na estrada!'), 'good');
     this.showCamName();
   }
   restart() {
@@ -433,7 +433,7 @@ class Game {
     else if (p.trailerLocked && inp.throttle > 0.2) hint = 'Reboque travado: liga as linhas de ar do reboque';
     else if (t && t.attached && t.legsT < 0.95 && inp.throttle > 0.2) hint = 'Sobe os apoios do reboque antes de andar!';
     else if (p.parking && inp.throttle > 0.1) hint = 'Solta o travão de estacionamento (P)';
-    else if (p.gear === 0 && inp.throttle > 0.1) hint = p.auto ? 'Seleciona D ou R (setas de mudança)' : (p.clutchManual ? 'Carrega na embraiagem e engrena uma mudança' : 'Engrena uma mudança (seta para cima)');
+    else if (p.gear === 0 && inp.throttle > 0.1) hint = p.auto ? 'Ponto morto (N): seta ▲ = D (frente), seta ▼ = R (trás)' : (p.clutchManual ? 'Carrega na embraiagem e engrena uma mudança' : 'Engrena uma mudança (seta para cima)');
     else if (p.canCouple()) hint = 'Alinhado! Toca em ENGATAR';
     else if (p.realistic && p.rollRisk > 0.8 && Math.abs(p.v) > 3) hint = '⚠ RISCO DE CAPOTAMENTO — reduz a velocidade na curva';
     this.hud.hint(hint);
@@ -572,7 +572,8 @@ class Game {
       case 'shift': this.audio.shift(); break;
       case 'grind': this.audio.grind(); this.hud.toast(ev.clutch ? 'Carrega na embraiagem para mudar de velocidade' : 'Para o camião antes de inverter o sentido', 'bad'); break;
       case 'crank': this.audio.starter(); break;
-      case 'started': this.hud.toast('Motor ligado', 'good'); break;
+      case 'started': this.hud.toast(this.phys.auto ? 'Motor ligado — seta ▲ para D, ▼ para R' : 'Motor ligado — engrena uma mudança', 'good'); break;
+      case 'autoNeutral': this.hud.toast('Caixa posta em ponto morto (N) para ligar'); break;
       case 'stall': this.audio.stall(); this.penalize('stall', 15, 'O motor foi abaixo', 0); break;
       case 'lowAir': if (ev.on && this.phys.engineOn && this.time > 2) this.hud.toast('Pressão de ar baixa!', 'bad'); break;
       case 'springBrake': this.audio.parkBrake(true); this.hud.toast('Ar insuficiente: travões de mola aplicados', 'bad'); break;
