@@ -489,6 +489,7 @@ class Game {
     this.syncVisual(dt);
     const cockpit = this.rig.mode === 'cockpit';
     this.tm.interior.visible = cockpit;
+    if (this.tm.shell) this.tm.shell.visible = !cockpit;
     if (cockpit && Math.floor(this.time * 15) !== this._gaugeF) {
       this._gaugeF = Math.floor(this.time * 15);
       drawGauges(this.tm.gaugeCtx, { speed: p.speedKmh, rpm: p.rpm, gear: p.gearLabel, auto: p.auto, parking: p.parking, lights: p.lights, retarder: p.retarder, blinkL: (p.blinker === -1 || p.hazard) && Math.floor(this.time * 2.6) % 2 === 0, blinkR: (p.blinker === 1 || p.hazard) && Math.floor(this.time * 2.6) % 2 === 0, damage: p.damage, air: p.air, engineOn: p.engineOn });
@@ -577,6 +578,15 @@ class Game {
       case 'stall': this.audio.stall(); this.penalize('stall', 15, 'O motor foi abaixo', 0); break;
       case 'lowAir': if (ev.on && this.phys.engineOn && this.time > 2) this.hud.toast('Pressão de ar baixa!', 'bad'); break;
       case 'springBrake': this.audio.parkBrake(true); this.hud.toast('Ar insuficiente: travões de mola aplicados', 'bad'); break;
+      case 'wheelLift':
+        this.hud.toast('⚠ RODAS INTERIORES A LEVANTAR — alivia a direção e trava!', 'bad');
+        if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+        break;
+      case 'wheelsDown':
+        this.audio.impact(Math.min(4, 1 + ev.v * 3));
+        this.penalize('lift', 120, 'Rodas levantaram na curva: velocidade excessiva', 300);
+        this.phys.trailerDamage = Math.min(100, this.phys.trailerDamage + 4);
+        break;
       case 'rollover':
         this.audio.impact(9); if (navigator.vibrate) navigator.vibrate([200, 80, 300]);
         this.penalize('rollover', 400, 'Capotamento! Velocidade excessiva na curva', 2500);

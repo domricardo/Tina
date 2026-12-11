@@ -1116,7 +1116,10 @@ export class World {
     return Math.abs(out - RING.r);
   }
   speedLimitAt(x, z) {
-    if (this.ringDistance(x, z) < 9) return 90;
+    if (this.ringDistance(x, z) < 9) {
+      const h = RING.half - RING.r;
+      return Math.abs(x) > h - 40 && Math.abs(z) > h - 40 ? 60 : 90; // curves: 60
+    }
     const r = Math.hypot(x, z);
     if (r < 32) return 40;
     if (x < -40 && x > -430 && z < -40 && z > -430) return 20; // yard

@@ -171,6 +171,7 @@ export class HUD {
   }
   drawMinimap(p, g, tgt) {
     const c = this.mctx, W = this.mini.width, H = this.mini.height;
+    if (W < 8 || H < 8) return;
     if (!this.mapCanvas) return;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, W, H);

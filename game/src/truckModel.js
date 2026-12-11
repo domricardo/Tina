@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { trailerSideTexture, getTex } from './textures.js';
+import { buildCockpit } from './cockpit.js';
 
 // ---------------------------------------------------------------- materials
 let M = null;
@@ -171,37 +172,53 @@ function makeWheel(r, w, dual, chrome, lod) {
 // ---------------------------------------------------------------- dashboard gauges
 export function drawGauges(ctx, s) {
   const W = 512, H = 256;
-  ctx.fillStyle = '#07090c'; ctx.fillRect(0, 0, W, H);
+  { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0d1116'); g.addColorStop(1, '#040507'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
   const dial = (cx, cy, r, val, max, label, unit, ticks, red) => {
     ctx.save();
     ctx.translate(cx, cy);
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-    ctx.lineWidth = 3; ctx.strokeStyle = '#2b3138';
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
-    for (let i = 0; i <= ticks; i++) {
-      const a = a0 + (a1 - a0) * i / ticks;
-      const big = i % 2 === 0;
-      ctx.strokeStyle = red && i / ticks > red ? '#ff3b30' : '#dfe6ee';
-      ctx.lineWidth = big ? 3 : 1.5;
-      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82); ctx.lineTo(Math.cos(a) * r * (big ? 0.68 : 0.75), Math.sin(a) * r * (big ? 0.68 : 0.75)); ctx.stroke();
+    // face + satin bezel
+    const fg = ctx.createRadialGradient(0, -r * 0.3, r * 0.1, 0, 0, r);
+    fg.addColorStop(0, '#1a2129'); fg.addColorStop(1, '#07090c');
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    const bg = ctx.createLinearGradient(0, -r, 0, r); bg.addColorStop(0, '#9aa4ae'); bg.addColorStop(0.5, '#3a4148'); bg.addColorStop(1, '#8a939c');
+    ctx.lineWidth = 5; ctx.strokeStyle = bg; ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, Math.PI * 2); ctx.stroke();
+    const f = Math.min(1, Math.max(0, val / max));
+    const a = a0 + (a1 - a0) * f;
+    // value arc
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); ctx.arc(0, 0, r * 0.88, a0, a1); ctx.stroke();
+    ctx.strokeStyle = red && f > red ? '#ff453a' : '#ff8a1f'; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.88, a0, Math.max(a0 + 0.001, a)); ctx.stroke(); ctx.shadowBlur = 0;
+    if (red) { ctx.strokeStyle = '#b0241c'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, r * 0.78, a0 + (a1 - a0) * red, a1); ctx.stroke(); }
+    for (let i = 0; i <= ticks * 2; i++) {
+      const ta = a0 + (a1 - a0) * i / (ticks * 2);
+      const big = i % 4 === 0, mid = i % 2 === 0;
+      ctx.strokeStyle = '#e4ebf2';
+      ctx.lineWidth = big ? 3 : mid ? 2 : 1;
+      const r0 = r * 0.82, r1 = r * (big ? 0.68 : mid ? 0.73 : 0.77);
+      ctx.beginPath(); ctx.moveTo(Math.cos(ta) * r0, Math.sin(ta) * r0); ctx.lineTo(Math.cos(ta) * r1, Math.sin(ta) * r1); ctx.stroke();
       if (big) {
-        ctx.fillStyle = '#cfd8e2'; ctx.font = '600 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(Math.round(max * i / ticks / (unit === 'x1000' ? 1000 : 1))), Math.cos(a) * r * 0.52, Math.sin(a) * r * 0.52);
+        ctx.fillStyle = '#e8eef4'; ctx.font = '600 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(Math.round(max * i / (ticks * 2) / (unit === 'x1000' ? 1000 : 1) * 10) / 10), Math.cos(ta) * r * 0.53, Math.sin(ta) * r * 0.53);
       }
     }
-    const a = a0 + (a1 - a0) * Math.min(1, Math.max(0, val / max));
-    ctx.strokeStyle = '#ff6a00'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86); ctx.stroke();
-    ctx.fillStyle = '#ff6a00'; ctx.beginPath(); ctx.arc(0, 0, 7, 0, 7); ctx.fill();
-    ctx.fillStyle = '#8a96a3'; ctx.font = '600 12px sans-serif'; ctx.fillText(label, 0, r * 0.32);
-    ctx.fillText(unit, 0, r * 0.52);
+    // needle
+    ctx.save(); ctx.rotate(a);
+    ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = 8;
+    ctx.fillStyle = '#ff6a00'; ctx.beginPath(); ctx.moveTo(-r * 0.12, -3); ctx.lineTo(r * 0.86, -1); ctx.lineTo(r * 0.86, 1); ctx.lineTo(-r * 0.12, 3); ctx.closePath(); ctx.fill();
+    ctx.restore(); ctx.shadowBlur = 0;
+    const hg = ctx.createRadialGradient(-2, -2, 1, 0, 0, 11); hg.addColorStop(0, '#5b636b'); hg.addColorStop(1, '#14181c');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a96a3'; ctx.font = '600 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, 0, r * 0.32);
+    ctx.fillText(unit, 0, r * 0.5);
     ctx.restore();
   };
   dial(110, 128, 100, s.speed, 125, 'km/h', '', 10);
   dial(402, 128, 100, s.rpm, 2500, 'rpm', 'x1000', 10, 0.84);
   // centre display
-  ctx.fillStyle = '#10161d'; ctx.fillRect(206, 30, 100, 196);
-  ctx.strokeStyle = '#26303a'; ctx.strokeRect(206, 30, 100, 196);
+  { const g = ctx.createLinearGradient(0, 30, 0, 226); g.addColorStop(0, '#16202b'); g.addColorStop(1, '#0a0f14'); ctx.fillStyle = g; }
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(206, 30, 100, 196, 10) : ctx.rect(206, 30, 100, 196); ctx.fill();
+  ctx.strokeStyle = '#2f3b47'; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = '#ffffff'; ctx.font = '700 44px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(s.gear, 256, 80);
   ctx.font = '700 26px sans-serif'; ctx.fillStyle = '#7fd0ff';
@@ -289,10 +306,19 @@ export function buildTractor(spec, custom = {}, opts = {}) {
   const zf = long ? L - 0.55 : front - 0.1; // cab front face
   const zb = zf - D;
   const rr = st.round;
-  B.box(paint, W, y1 - y0, D, 0, (y0 + y1) / 2, zf - D / 2, rr);
+  // solid outer shell: hidden from the cockpit camera (the interior provides its own walls)
+  const SH = new Builder();
+  SH.box(paint, W, y1 - y0, D, 0, (y0 + y1) / 2, zf - D / 2, rr);
   // upper rear (sleeper) block behind side windows
   const winLen = 1.15;
-  B.box(paint, W, y2 - y1 + 0.04, D - winLen - 0.1, 0, (y1 + y2) / 2, zb + (D - winLen - 0.1) / 2, rr * 0.6);
+  SH.box(paint, W, y2 - y1 + 0.04, D - winLen - 0.1, 0, (y1 + y2) / 2, zb + (D - winLen - 0.1) / 2, rr * 0.6);
+  // thin outer skins that stay visible from inside (door/sleeper outside faces seen in mirrors and through glass)
+  for (const sx of [-1, 1]) {
+    B.box(paint, 0.03, y1 - y0, D, sx * (W / 2 - 0.015), (y0 + y1) / 2, zf - D / 2);
+    B.box(paint, 0.03, y2 - y1 + 0.04, D - winLen - 0.1, sx * (W / 2 - 0.015), (y1 + y2) / 2, zb + (D - winLen - 0.1) / 2);
+  }
+  B.box(paint, W, y1 - y0, 0.03, 0, (y0 + y1) / 2, zf - 0.015);
+  const shell = new THREE.Group();
   // A pillars
   for (const sx of [-1, 1]) B.box(mm.dark, 0.1, y2 - y1 + 0.04, 0.12, sx * (W / 2 - 0.06), (y1 + y2) / 2, zf - 0.08, 0.03, -0.06, 0, 0);
   // B pillar
@@ -405,6 +431,7 @@ export function buildTractor(spec, custom = {}, opts = {}) {
     else { mirror.R = gm; mirror.posR.set(mx, my + 0.1, mz - 0.1); }
   }
   B.build(body, opts.shadows !== false);
+  SH.build(shell, opts.shadows !== false); body.add(shell);
   amberMarkers.build(body, false);
 
   // ---- dynamic lights (separate meshes)
@@ -422,49 +449,7 @@ export function buildTractor(spec, custom = {}, opts = {}) {
   }
 
   // ---- interior (cockpit only)
-  const interior = new THREE.Group();
-  const I = new Builder();
-  const eye = new THREE.Vector3(0.55, y1 + 0.6, zf - 1.15);
-  I.box(mm.interior, W - 0.14, 0.34, 0.62, 0, y1 + 0.02, zf - 0.32, 0.05);
-  I.box(mm.interior, 0.8, 0.22, 0.25, 0.55, y1 + 0.2, zf - 0.55, 0.05); // binnacle
-  I.box(mm.interior, 0.5, 0.3, 0.6, -0.05, y1 - 0.1, zf - 0.9, 0.04); // centre console
-  I.box(mm.interiorLight, W - 0.12, 0.04, D - 0.1, 0, y2 - 0.09, zf - D / 2); // headliner
-  I.box(mm.interiorLight, W - 0.3, 0.14, 0.5, 0, y2 - 0.18, zf - 0.55, 0.04); // overhead storage
-  for (const sx of [-1, 1]) I.box(mm.interior, 0.06, y1 - y0 + 0.1, D - 0.2, sx * (W / 2 - 0.05), y1 - 0.02, zf - D / 2, 0.02);
-  for (const sx of [-1, 1]) I.box(mm.interior, 0.04, 0.12, winLen, sx * (W / 2 - 0.04), y1 + 0.05, zf - 0.1 - winLen / 2);
-  I.box(mm.interiorLight, W - 0.1, y2 - y1, 0.06, 0, (y1 + y2) / 2, zb + 0.04);
-  for (const sx of [-1, 1]) {
-    I.box(mm.seat, 0.6, 0.16, 0.6, sx * 0.55, y1 + 0.02, zf - 1.15, 0.06);
-    I.box(mm.seat, 0.6, 0.85, 0.16, sx * 0.55, y1 + 0.5, zf - 1.5, 0.06, -0.12, 0, 0);
-    I.box(mm.seat, 0.32, 0.22, 0.12, sx * 0.55, y1 + 1.0, zf - 1.55, 0.05);
-  }
-  I.box(mm.interior, W - 0.2, 0.08, 0.7, 0, y1 + 0.02, zb + 0.45, 0.03); // bunk
-  I.build(interior, false);
-  // gauges
-  const gaugeCanvas = document.createElement('canvas'); gaugeCanvas.width = 512; gaugeCanvas.height = 256;
-  const gaugeCtx = gaugeCanvas.getContext('2d');
-  const gaugeTex = new THREE.CanvasTexture(gaugeCanvas); gaugeTex.colorSpace = THREE.SRGBColorSpace;
-  const gauge = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.31), new THREE.MeshBasicMaterial({ map: gaugeTex, toneMapped: false }));
-  gauge.position.set(0.55, y1 + 0.24, zf - 0.67);
-  gauge.rotation.set(0.35, Math.PI, 0, 'YXZ'); // faces the driver
-  interior.add(gauge);
-  // steering wheel
-  const wheelPivot = new THREE.Group();
-  wheelPivot.position.set(0.55, y1 + 0.24, zf - 0.78);
-  wheelPivot.rotation.x = 0.85;
-  const steering = new THREE.Group();
-  const sw = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 10, 32), mm.dark);
-  steering.add(sw);
-  const hubM = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.06, 16), mm.interior); hubM.rotation.x = Math.PI / 2; steering.add(hubM);
-  steering.rotation.order = 'ZXY';
-  for (const a of [0, 2.2, -2.2]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.2, 0.02), mm.interior); sp.position.set(Math.sin(a) * 0.11, Math.cos(a) * 0.11, 0); sp.rotation.z = -a; steering.add(sp); }
-  const logo = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 12), mm.chrome); logo.rotation.x = Math.PI / 2; logo.position.z = -0.035; steering.add(logo);
-  wheelPivot.add(steering);
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.4, 10), mm.interior); column.rotation.x = Math.PI / 2; column.position.z = 0.2; wheelPivot.add(column);
-  interior.add(wheelPivot);
-  // gear lever
-  const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 8), mm.dark); lever.position.set(0.15, y1 + 0.18, zf - 1.15); interior.add(lever);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), mm.dark); knob.position.set(0.15, y1 + 0.34, zf - 1.15); interior.add(knob);
+  const { interior, eye, gaugeCtx, gaugeTex, steering } = buildCockpit({ W, y0, y1, y2, zf, zb, winLen, mm });
   interior.visible = false;
   body.add(interior);
 
@@ -484,7 +469,7 @@ export function buildTractor(spec, custom = {}, opts = {}) {
 
   root.traverse(o => { if (o.isMesh && o.castShadow === undefined) o.castShadow = true; });
   return {
-    group: root, pivot, body, interior, wheelsF, wheelsR, steering, lights, mirror, eye,
+    group: root, pivot, body, interior, shell, wheelsF, wheelsR, steering, lights, mirror, eye,
     gaugeCtx, gaugeTex, paint, dims: { W, L, fo, ro, zf, zb, y1, y2, y3, front, hitch },
   };
 }
