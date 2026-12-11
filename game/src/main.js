@@ -179,6 +179,7 @@ class Game {
     this.beginPlay(def.title);
   }
   beginPlay(title) {
+    this.controls.resetSteering();
     this.audio.init();
     this.audio.mute(false);
     this.ui.show(null, false);
@@ -229,13 +230,12 @@ class Game {
   }
   finishFreeSession(silent) {
     const f = this.free; if (!f) return;
-    const repair = Math.round((this.phys.damage + this.phys.trailerDamage) * 15);
-    const net = Math.round(f.earn - repair);
+    const net = Math.round(Math.max(0, f.earn));
     this.save.credits = Math.max(0, this.save.credits + net);
     this.save.xp += Math.round(f.xp);
     this.save.stats.km += f.dist / 1000;
     writeSave(this.save);
-    if (!silent) this.toastMenu(`Sessão: ${(f.dist / 1000).toFixed(1)} km • ${net >= 0 ? '+' : ''}${net} € (reparações ${repair} €) • +${Math.round(f.xp)} XP`);
+    if (!silent) this.toastMenu(`Sessão: ${(f.dist / 1000).toFixed(1)} km • ${net >= 0 ? '+' : ''}${net} € • +${Math.round(f.xp)} XP`);
     this.free = null;
   }
   quitToMenu(screen = 'menu') {
@@ -612,7 +612,7 @@ class Game {
   }
   penalize(type, pts, msg, fine) {
     if (this.mission) this.mission.penalty(type, pts, msg);
-    else if (this.free) { this.free.earn -= fine; this.free.fines += fine; this.hud.toast(fine ? `${msg} • multa ${fine} €` : msg, 'bad'); this.audio.penalty(); }
+    else if (this.free) { this.hud.toast(msg, 'bad'); this.audio.penalty(); } // no money is taken for faults
   }
   checkRules(dt) {
     const p = this.phys;

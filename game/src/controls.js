@@ -257,6 +257,13 @@ export class Controls {
     this.tilt.value = clamp((v - this.tilt.base) / (32 / (this.settings.steerSens || 1)), -1, 1);
   }
   calibrateTilt() { this.tilt.base = null; }
+  // every new session starts with the steering wheel centred
+  resetSteering() {
+    this.wheelAngle = 0; this.wheelHeld = false; this.state.steer = 0; this.kbSteer = 0; this.btnSteer = 0;
+    if (this.wheelSvg) this.wheelSvg.style.transform = 'rotate(0deg)';
+    if (this.settings.steering === 'tilt') this.tilt.base = null;
+    this.tilt.value = 0;
+  }
 
   update(dt, speed = 0) {
     const k = this.keys, s = this.state;
