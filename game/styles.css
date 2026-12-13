@@ -274,3 +274,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:calc(var(-
 .b-tip{margin-top:calc(var(--u)*2);padding:calc(var(--u)*1.6) calc(var(--u)*2.2);border-radius:12px;background:rgba(53,208,255,.08);border-left:3px solid #35d0ff;font-size:.8em;color:#c9d2db;line-height:1.4}
 .b-tip:empty{display:none}
 .b-tip b{color:#35d0ff}
+
+/* scrollable areas: allow native touch panning (the global rule disables it for the game view) */
+.mgrid,.mgrid *,.card-col,.card-col *,.mbox,.mbox *,.g-list,.g-list *,.g-side,.g-side *,.set-body,.set-body *{touch-action:pan-y}
+.tabs,.tabs *{touch-action:pan-x}
+.mgrid,.card-col,.mbox,.g-list,.g-side,.set-body,.tabs{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.set-body input[type=range],.g-side input[type=range]{touch-action:none}
