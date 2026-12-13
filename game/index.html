@@ -49,6 +49,8 @@
     <div class="pf-truck"><small>CAMIÃO ATUAL</small><b id="pf-truck">—</b></div>
     <div class="pf-stats" id="pf-stats"></div>
   </div>
+  <button class="next-card glass" id="next-card" data-act="nextUp"><small>CONTINUAR</small><b id="nc-title">—</b><span id="nc-sub"></span><i>›</i></button>
+  <div class="tip-card" id="tip-card"><b>DICA DO INSTRUTOR</b><span id="tip-txt"></span></div>
   <div class="version">v1.0 • offline</div>
 </div>
 
@@ -68,7 +70,7 @@
     </div>
     <div class="glass card-col info">
       <h3>Ganhos</h3>
-      <p>Ganha <b>150 €</b> e <b>40 XP</b> por cada quilómetro conduzido. Multas por excesso de velocidade, semáforos vermelhos e colisões são descontadas.</p>
+      <p>Ganha <b>150 €</b> e <b>40 XP</b> por cada quilómetro conduzido. Excesso de velocidade, sinais vermelhos, passeios e colisões são assinalados (sem perder dinheiro).</p>
       <p class="muted">Podes desengatar e engatar o reboque quando parado. Usa o botão de câmara para alternar vistas.</p>
       <button class="cta" data-act="startFree">CONDUZIR</button>
     </div>
@@ -85,6 +87,7 @@
     <div class="b-cat" id="b-cat"></div>
     <h2 id="b-title"></h2>
     <p id="b-desc"></p>
+    <div class="b-tip" id="b-tip"></div>
     <div class="b-info" id="b-info"></div>
     <div class="b-btns"><button class="ghost" data-act="closeBrief">Voltar</button><button class="cta" data-act="startMission">INICIAR</button></div>
   </div>
@@ -136,11 +139,11 @@
 <!-- ============ RESULTS ============ -->
 <div id="results" class="modal">
   <div class="glass mbox">
-    <div class="r-stars" id="r-stars"></div>
-    <h2 id="r-title"></h2>
-    <div class="r-sub" id="r-sub"></div>
-    <div class="r-rows" id="r-rows"></div>
-    <div class="r-reward" id="r-reward"></div>
+    <div class="r-head"><div class="r-stars" id="r-stars"></div><div><h2 id="r-title"></h2><div class="r-sub" id="r-sub"></div></div></div>
+    <div class="r-grid">
+      <div class="r-replay"><canvas id="r-canvas"></canvas><div class="r-cap">Vista de cima da tua manobra</div></div>
+      <div><div class="r-rows" id="r-rows"></div><div class="r-reward" id="r-reward"></div></div>
+    </div>
     <div class="b-btns"><button class="ghost" data-act="quit">Menu</button><button class="ghost" data-act="restart">Repetir</button><button class="cta" id="r-next" data-act="next">Seguinte</button></div>
   </div>
 </div>

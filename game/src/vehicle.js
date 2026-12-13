@@ -396,38 +396,10 @@ export class TruckPhysics {
     } else if (lat > 0.38 * G) this.skid = (lat - 0.38 * G) / (0.12 * G) * 0.3;
     this.latAcc = nv * nv * k;
 
-    // rollover: the load transfer follows the lateral acceleration with a lag (yaw + trailer response),
-    // then the rig lifts its inner wheels once it exceeds the static rollover threshold. While lifted it
-    // pivots on the outer wheels: the gravity restoring moment shrinks as it tilts, so past the tipping
-    // angle it cannot come back. A short spike only lifts the wheels; a sustained excess rolls it over.
+    // lateral load filter (drives the visual body lean only; rollover is not simulated)
     if (!this.srt) this.configureSRT();
     this.ayF += (this.latAcc - this.ayF) * Math.min(1, dt * 3.2);
-    const TIP = 0.45;
-    if (real && !this.rolledOver) {
-      if (this.lift <= 0 && Math.abs(this.ayF) > this.srt) { this.rollSide = Math.sign(this.ayF); this.lift = 1e-4; this.liftV = 0; }
-      if (this.lift > 0) {
-        const o = this.rollSide * this.ayF / G;
-        const r = (this.srt / G) * Math.sin(TIP - this.lift) / Math.sin(TIP);
-        this.liftV += ((o * Math.cos(this.lift) - r) * 4.2 * G / 1.9 * 0.45 - this.liftV * 1.2) * dt;
-        this.lift += this.liftV * dt;
-        if (!this.liftWarned && this.lift > 0.02) { this.liftWarned = true; this.events.push({ type: 'wheelLift', speed: av }); }
-        if (this.lift <= 0) {
-          if (this.liftV < -0.25) this.events.push({ type: 'wheelsDown', v: -this.liftV });
-          this.lift = 0; this.liftV = 0; this.liftWarned = false;
-        } else if (this.lift >= TIP) {
-          this.rolledOver = true; this.events.push({ type: 'rollover', speed: av });
-        }
-      }
-      this.rollVis = this.lift;
-      this.rollRisk = this.lift > 0 ? 1 + this.lift / TIP : Math.abs(this.ayF) / this.srt;
-    } else if (!this.rolledOver) { this.rollRisk = Math.abs(this.ayF) / this.srt; this.rollVis = 0; }
-    if (this.rolledOver) {
-      // past the tipping point: gravity takes over until the rig lies on its side
-      this.liftV += (G / 1.9) * Math.sin(Math.min(this.lift, 1.45) - TIP + 0.15) * dt;
-      this.lift = Math.min(1.45, this.lift + this.liftV * dt);
-      if (this.lift >= 1.45) this.liftV = 0;
-      this.rollVis = this.lift;
-    }
+    this.rollRisk = 0; this.rollVis = 0;
 
     const ds = nv * dt;
     this.h = wrapAngle(this.h + ds * k);

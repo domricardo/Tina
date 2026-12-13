@@ -74,5 +74,6 @@ export const DEFAULT_SETTINGS = {
   clutch: false,
   examCockpit: true,
   mirrorFollow: false,
+  guide: true,
   mirrorAdj: null,
 };

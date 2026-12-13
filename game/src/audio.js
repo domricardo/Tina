@@ -79,7 +79,7 @@ export class AudioSys {
     this.beep = ctx.createOscillator(); this.beep.type = 'square'; this.beep.frequency.value = 1150;
     this.beepG = ctx.createGain(); this.beepG.gain.value = 0;
     this.beep.connect(this.beepG); this.beepG.connect(this.master); this.beep.start();
-    // warning buzzer (low air / rollover risk)
+    // warning buzzer (low air)
     this.buzz = ctx.createOscillator(); this.buzz.type = 'square'; this.buzz.frequency.value = 620;
     this.buzzG = ctx.createGain(); this.buzzG.gain.value = 0;
     this.buzz.connect(this.buzzG); this.buzzG.connect(this.master); this.buzz.start();

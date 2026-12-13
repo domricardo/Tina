@@ -1,6 +1,9 @@
 // Missions/challenges: checkpoints, cones, parking zones, coupling, scoring & penalties.
 import * as THREE from 'three';
 import { makeOBB, obbCorners, pointInOBB, obbCircle, clamp, wrapAngle, DEG } from './util.js';
+import { buildTrailer, buildTractor } from './truckModel.js';
+import { TrailerState } from './vehicle.js';
+import { TRAILERS, TRUCKS } from './data.js';
 
 const PI = Math.PI, H = PI / 2;
 // trailer docked with rear at (x, zRear-ish) helper: returns trailer-centre zone for heading h with rear point (rx, rz)
@@ -43,6 +46,12 @@ const cornerCones = [
   ...conesLine(-175, -371.5, -110, -371.5, 3.2), ...arcPts(-110, -355, 16.5, -H, 0, 3.0).slice(1), ...conesLine(-93.5, -355, -93.5, -314, 3.2).slice(1),
   ...conesLine(-93.5, -314, -86.5, -314, 1.4).slice(1, -1),
 ];
+
+// parked trailer obstacle given its REAR centre and heading (front points along h)
+const trailerAt = (rx, rz, h, type = 'curtain', rig = false) => ({ t: rig ? 'rig' : 'trailer', kx: rx + Math.sin(h) * 12, kz: rz + Math.cos(h) * 12, h, type });
+// concrete barrier row
+const barrier = (x0, z0, x1, z1) => ({ t: 'wall', x0, z0, x1, z1 });
+const dockPair = (x, zRear, h, gap, types = ['container', 'reefer']) => [trailerAt(x - gap, zRear, h, types[0]), trailerAt(x + gap, zRear, h, types[1], true)];
 
 export const MISSIONS = [
   {
@@ -155,6 +164,87 @@ export const MISSIONS = [
     cones: [[-150, -262], [-180, -256], [-210, -250], [-240, -256], [-270, -264]].flatMap(([x, z]) => [[x, z - 4.2], [x, z + 4.2]]),
     park: trailerZoneFromRear(-312, -266, H, 4.2, 1.6),
     reward: { xp: 1500, cr: 10000 },
+  },
+  // ---------------------------------------------------------------- docks & tight spaces
+  {
+    id: 'd1', cat: 'Docas', title: 'Doca entre Reboques', level: 2, trailer: 'curtain', cargo: 12000, pullups: 3,
+    desc: 'Armazém norte: encosta à doca 2, entre dois reboques estacionados a 4,6 m. Lado do condutor, mas o espaço é real: tocar num reboque conta como colisão.',
+    spawn: { x: 120, z: 247, h: -H }, par: 200,
+    obstacles: dockPair(65, 299.6, PI, 4.6),
+    park: trailerZoneFromRear(65, 299.6, PI, 3.5, 1.0),
+    reward: { xp: 700, cr: 3800 },
+  },
+  {
+    id: 'd2', cat: 'Docas', title: 'Doca Cega entre Reboques', level: 3, trailer: 'container', cargo: 18000, pullups: 3,
+    desc: 'O mesmo, agora pelo lado cego (direito): só vês o reboque pelo retrovisor direito. Faz a aproximação larga e corrige cedo.',
+    spawn: { x: 300, z: 247, h: H }, par: 240,
+    obstacles: dockPair(350, 299.6, PI, 4.6, ['tanker', 'curtain']),
+    park: trailerZoneFromRear(350, 299.6, PI, 3.5, 1.0),
+    reward: { xp: 900, cr: 5000 },
+  },
+  {
+    id: 'd3', cat: 'Docas', title: 'Doca com Pátio Curto', level: 4, trailer: 'reefer', cargo: 16000, pullups: 4,
+    desc: 'Armazém sul: só tens 32 m de pátio até à fila de reboques do outro lado. Encosta à doca 6 sem tocar em nada.',
+    spawn: { x: 356, z: 95, h: H }, par: 260,
+    obstacles: [343, 359, 375, 391].map((x, i) => trailerAt(x, 113.3, H, ['curtain', 'container', 'tanker', 'reefer'][i])),
+    park: trailerZoneFromRear(370, 80.4, 0, 3.6, 1.0),
+    reward: { xp: 1100, cr: 6500 },
+  },
+  {
+    id: 'd4', cat: 'Apertado', title: 'Lugar entre Camiões', level: 2, trailer: 'curtain', cargo: 10000, pullups: 3,
+    desc: 'Paragem de Camiões: estaciona de marcha-atrás no lugar livre entre dois camiões. Lugares de 4,6 m, como na vida real.',
+    spawn: { x: 318, z: -89, h: -H }, par: 220,
+    obstacles: [trailerAt(150 + 25.5 * 4.6, -54.8, PI, 'tanker', true)],
+    park: trailerZoneFromRear(150 + 26.5 * 4.6, -54.8, PI, 3.6, 1.2),
+    reward: { xp: 750, cr: 4000 },
+  },
+  {
+    id: 'd5', cat: 'Apertado', title: 'Paralelo entre Reboques', level: 4, trailer: 'curtain', cargo: 10000,
+    desc: 'Estaciona o conjunto em paralelo, encostado ao muro, entre dois reboques parados. 40 m de espaço para 16,5 m de camião.',
+    spawn: { x: -100, z: -55.5, h: -H }, par: 260,
+    obstacles: [{ t: 'trailer', kx: -138.4, kz: -61.5, h: -H, type: 'container' }, { t: 'trailer', kx: -192, kz: -61.5, h: -H, type: 'reefer' }, barrier(-200, -64.4, -125, -64.4)],
+    park: { x: -160, z: -61.5, h: -H, w: 4.4, l: 39, ref: 'rig', tol: 6, brake: true },
+    reward: { xp: 1000, cr: 6000 },
+  },
+  {
+    id: 'd6', cat: 'Docas', title: 'Deixar o Reboque na Doca', level: 3, trailer: 'curtain', cargo: 14000, pullups: 3, drop: true,
+    desc: 'Encosta à doca 5 do Centro de Formação e deixa lá o reboque: P, baixa os apoios, desliga as linhas, destranca e afasta o trator.',
+    spawn: { x: -230, z: -378, h: -H }, par: 300,
+    obstacles: [trailerAt(-295, -411.6, 0, 'container'), trailerAt(-245, -411.6, 0, 'tanker', true)],
+    park: trailerZoneFromRear(-270, -411.6, 0, 3.6, 1.0),
+    dockHighlight: [-270, -412],
+    reward: { xp: 900, cr: 5200 },
+  },
+  {
+    id: 'd7', cat: 'Apertado', title: 'Rua Lateral em Marcha-atrás', level: 3, trailer: 'curtain', cargo: 8000, pullups: 3,
+    desc: 'Rua estreita com um beco à esquerda: passa-o, e recua o reboque para dentro do beco de 8 m. Sem tocar nos cones.',
+    spawn: { x: -150, z: -312, h: 0 }, par: 220,
+    cones: [
+      ...conesLine(-158, -300, -158, -205, 3), ...conesLine(-142, -300, -142, -267, 3), ...conesLine(-142, -257, -142, -205, 3),
+      ...conesLine(-158, -205, -142, -205, 1.6).slice(1, -1),
+      ...conesLine(-142, -266, -115, -266, 3).slice(1), ...conesLine(-142, -258, -115, -258, 3).slice(1),
+      ...conesLine(-115, -266, -115, -258, 1.6).slice(1, -1),
+    ],
+    park: trailerZoneFromRear(-115.7, -262, -H, 5.2, 1.2),
+    reward: { xp: 850, cr: 4600 },
+  },
+  {
+    id: 'd8', cat: 'Apertado', title: 'Cidade sem Subir o Passeio', level: 3, trailer: 'container', cargo: 20000, rules: true,
+    desc: 'Duas viragens apertadas na cidade (direita e esquerda). As rodas do reboque cortam a curva: abre a trajetória para não subir o passeio.',
+    spawn: { x: -162.5, z: 60, h: 0 }, par: 200, timeLimit: 600,
+    checkpoints: [[-162.5, 140], [-190, 157.5], [-285, 157.5], [-312.5, 185]],
+    cpRadius: 6,
+    park: { x: -312.5, z: 240, h: 0, w: 5, l: 24, ref: 'rig', tol: 12, brake: true },
+    reward: { xp: 900, cr: 5000 },
+  },
+  {
+    id: 'd9', cat: 'Entregas', title: 'Entrega Expresso à Doca Cega', level: 4, trailer: 'container', cargo: 22000, rules: true, timeLimit: 780,
+    desc: 'Do Centro de Formação até ao armazém norte da Zona Industrial, com 22 t e tempo contado. No fim, doca pelo lado cego entre dois reboques.',
+    spawn: { x: -242.5, z: -75, h: 0 }, par: 420,
+    checkpoints: [[-242.5, -18], [-120, 2.75], [-2.75, 60], [-2.75, 185], [150, 202.75]],
+    obstacles: dockPair(165, 299.6, PI, 4.6, ['curtain', 'tanker']),
+    park: trailerZoneFromRear(165, 299.6, PI, 3.5, 1.0),
+    reward: { xp: 1400, cr: 9000 },
   },
   // ---------------------------------------------------------------- exam-style manoeuvres (real driving test exercises)
   {
@@ -342,7 +432,46 @@ export class MissionRun {
     this.coupled = !def.detached;
     this.pullups = 0; this.goals = 0; this.revStarted = false; this.fwdDist = 0; this.inPull = false;
     this.hill = def.hill ? { state: 'approach', t: 0, sStart: 0, maxBack: 0 } : null;
+    this.dropPhase = false;
+    this.buildObstacles(def.obstacles || []);
     this.updateGateVis();
+  }
+  // parked trailers / rigs / concrete barriers that physically block the manoeuvre
+  buildObstacles(list) {
+    this.colliders = [];
+    const keep = new THREE.Group(); keep.userData.keep = true; this.group.add(keep);
+    const colors = ['#1d4e89', '#2e7d32', '#e35205', '#5e35b1', '#202326', '#f2a900'];
+    list.forEach((o, i) => {
+      if (o.t === 'wall') {
+        const L = Math.hypot(o.x1 - o.x0, o.z1 - o.z0), ang = Math.atan2(o.x1 - o.x0, o.z1 - o.z0);
+        const cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.85, L), new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.85 }));
+        m.position.set(cx, 0.42, cz); m.rotation.y = ang; m.castShadow = m.receiveShadow = true; keep.add(m);
+        const st = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, L), new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.6 }));
+        st.position.set(cx, 0.88, cz); st.rotation.y = ang; keep.add(st);
+        this.colliders.push(makeOBB(cx, cz, 0.3, L / 2, ang, { tag: 'barrier' }));
+        return;
+      }
+      const ts = new TrailerState(TRAILERS[o.type] || TRAILERS.curtain, 0);
+      ts.setPose(o.kx, o.kz, o.h);
+      const tr = buildTrailer(o.type, { accent: colors[i % colors.length], containerColor: colors[(i + 2) % colors.length], lod: true });
+      tr.group.position.set(ts.ax, 0, ts.az); tr.group.rotation.y = o.h;
+      if (tr.legs && o.t !== 'rig') tr.legs.position.y = 0;
+      keep.add(tr.group);
+      this.colliders.push(...ts.staticColliders());
+      if (o.t === 'rig') {
+        const spec = TRUCKS[i % TRUCKS.length];
+        const tm = buildTractor(spec, { color: colors[(i + 3) % colors.length] }, { shadows: true, lod: true });
+        if (tm.interior) tm.interior.visible = false;
+        const hitch = spec.axles === 3 ? 0.15 : 0.35;
+        const tx = o.kx - Math.sin(o.h) * hitch, tz = o.kz - Math.cos(o.h) * hitch;
+        tm.group.position.set(tx, 0, tz); tm.group.rotation.y = o.h;
+        keep.add(tm.group);
+        const L = spec.wheelbase, fo = spec.style.nose === 'long' ? 1.55 : 1.45, ro = spec.axles === 3 ? 1.35 : 1.05;
+        const c = (L + fo - ro) / 2;
+        this.colliders.push(makeOBB(tx + Math.sin(o.h) * c, tz + Math.cos(o.h) * c, 1.25, (L + fo + ro) / 2, o.h, { tag: 'vehicle' }));
+      }
+    });
   }
   useGoal() {
     this.goals++;
@@ -371,6 +500,17 @@ export class MissionRun {
     }
     if (d.instr && this.cp < this.gates.length) return d.instr[this.cp];
     if (this.cp < this.gates.length) return d.reverseGates ? `Passa em marcha-atrás pelas portas (${this.cp}/${this.gates.length})` : `Passa pelos pontos de controlo (${this.cp}/${this.gates.length})`;
+    if (this.dropPhase) {
+      const t = ph.trailer;
+      if (!t) return '';
+      if (t.attached) {
+        if (!ph.parking) return 'Reboque na doca! Aplica o travão de estacionamento (P)';
+        if (ph.realistic && t.legsTarget !== 0) return 'Baixa os apoios do reboque (BAIXAR APOIOS)';
+        if (ph.realistic && t.lines) return 'Desliga as linhas de ar e elétricas';
+        return 'Destranca a 5.ª roda (DESENGATAR)';
+      }
+      return 'Afasta o trator do reboque (avança uns metros)';
+    }
     if (d.park) {
       const p = this.parkInfo;
       if (p.inside && p.angleOk) return d.park.brake !== false ? 'Perfeito! Aplica o travão de estacionamento (P)' : 'Perfeito! Pára o camião';
@@ -404,8 +544,17 @@ export class MissionRun {
       if (tt && tt.attached && (!phys.realistic || (tt.lines && tt.legsUp))) { this.coupled = true; this.game.hud.toast('Reboque engatado!', 'good'); this.game.audio.checkpoint(); this.updateGateVis(); }
       return;
     }
+    if (this.dropPhase) {
+      const t = phys.trailer;
+      if (t && !t.attached) {
+        const dx = phys.x - t.kx, dz = phys.z - t.kz;
+        if (Math.hypot(dx, dz) > 7 && Math.abs(phys.v) < 2) {
+          this.game.hud.toast('Reboque entregue na doca!', 'good'); this.complete();
+        }
+      }
+      return;
+    }
     if (!d.detached && phys.trailer && !phys.trailer.attached) return this.fail('Reboque desengatado');
-    if (phys.rolledOver) return this.fail('Capotamento');
     // pull-ups (corrections): forward movement after reversing has started
     if (d.pullups !== undefined) {
       if (phys.v < -0.3) { this.revStarted = true; this.inPull = false; this.fwdDist = 0; }
@@ -485,11 +634,12 @@ export class MissionRun {
       this.zoneObj.userData.fill.material.color.setHex(col); this.zoneObj.userData.lineMat.color.setHex(col);
       const stopped = Math.abs(phys.v) < 0.15;
       const needBrake = z.brake !== false;
-      if (inside && angErr < tol && stopped && (!needBrake || phys.parking)) {
+      if (inside && angErr < tol && stopped && (!needBrake || phys.parking || d.drop)) {
         const pos = clamp(1 - offset / 1.5, 0, 1), ang = clamp(1 - angErr / tol, 0, 1);
         const bonus = Math.round(150 * pos + 150 * ang);
         this.precision = { bonus, offset, angErr };
-        this.complete();
+        if (d.drop) { this.dropPhase = true; this.game.audio.checkpoint(); this.game.hud.toast('Na doca! Agora deixa o reboque', 'good'); }
+        else this.complete();
       }
     }
   }
@@ -524,5 +674,10 @@ export class MissionRun {
     this.result = { success, score, stars, rows, time: this.time, reason: this.failReason };
     this.game.onMissionEnd(this.result);
   }
-  dispose() { this.game.scene.remove(this.group); this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  dispose() {
+    this.game.scene.remove(this.group);
+    // obstacle models share cached geometry/materials with the rest of the game: leave them alone
+    const keep = new Set(); this.group.traverse(o => { if (o.userData.keep) o.traverse(c => keep.add(c)); });
+    this.group.traverse(o => { if (o.geometry && !keep.has(o)) o.geometry.dispose(); });
+  }
 }

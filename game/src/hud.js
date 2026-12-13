@@ -159,9 +159,6 @@ export class HUD {
     c.fillStyle = p.air < 5.5 ? '#ff3b30' : '#34c759'; c.fillRect(ax, ay, aw * clamp(p.air / 8.5, 0, 1), h * 0.035);
     c.font = `700 ${Math.round(h * 0.085)}px Roboto, sans-serif`; c.fillStyle = p.air < 5.5 ? '#ff6b60' : '#9aa4ae';
     c.textAlign = 'left'; c.fillText(p.air.toFixed(1) + ' bar', ax + aw + 4, ay + h * 0.02); c.textAlign = 'center';
-    if (p.realistic && p.rollRisk > 0.75 && Math.abs(p.v) > 3 && Math.floor(this.t * 6) % 2 === 0) {
-      c.strokeStyle = '#ff3b30'; c.lineWidth = 3; rr(c, 1.5, 1.5, w - 3, h - 3, 16); c.stroke();
-    }
     // indicators column
     const ix = w - (w - h * 1.05) * 0.3, iy = h * 0.2, gap = h * 0.2;
     const icon = (x, y, on, col, txt) => {

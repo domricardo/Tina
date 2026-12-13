@@ -214,6 +214,24 @@ export class World {
     });
     return { d1, w1, i1, d2 };
   }
+  // true when (x,z) lies on a road surface (or the roundabout island) grown by `margin`
+  onRoad(x, z, margin = 0) {
+    if (Math.hypot(x, z) < 28 + margin) return true; // roundabout ring + island
+    for (const r of this.mapRoads) {
+      const P = r.pts, n = P.length, hw = r.width / 2 + margin;
+      for (let i = 0; i < (r.closed ? n : n - 1); i++) {
+        const a = P[i], b = P[(i + 1) % n];
+        const dx = b[0] - a[0], dz = b[1] - a[1];
+        const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        if (Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < hw) return true;
+      }
+    }
+    return false;
+  }
+  rectClear(x0, z0, x1, z1, margin = 0) {
+    for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) if (this.onRoad(x0 + (x1 - x0) * i / 2, z0 + (z1 - z0) * j / 2, margin)) return false;
+    return true;
+  }
   roadDistTo(ri, x, z) {
     const r = this.mapRoads[ri], P = r.pts, n = P.length;
     let best = 1e9;
@@ -581,6 +599,8 @@ export class World {
     this.mapBuildings.push({ x0, z0, x1, z1, kind });
   }
   buildTown() {
+    this.curbRects = this.curbRects || [];
+    this.curbCircles = [{ x: 0, z: 0, r: 15.8 }]; // roundabout island
     this.bm = new Merger();
     const M = this.mats;
     const xs = [[-436, -315], [-305, -165], [-155, -6.5]];
@@ -597,11 +617,11 @@ export class World {
         const nx = Math.max(1, Math.round((c - a) / 6)), nz = Math.max(1, Math.round((d - b) / 6));
         for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
           const p0 = a + (c - a) * i / nx, p1 = a + (c - a) * (i + 1) / nx, q0 = b + (d - b) * j / nz, q1 = b + (d - b) * (j + 1) / nz;
-          if (this.insideRing(p0, q0, p1, q1, 0.6)) fn(p0, q0, p1, q1);
+          if (this.insideRing(p0, q0, p1, q1, 0.6) && this.rectClear(p0, q0, p1, q1, -0.3)) fn(p0, q0, p1, q1);
         }
       };
       for (const [a, b, c, d] of [[bx0, bz0, bx1, bz0 + sw], [bx0, bz1 - sw, bx1, bz1], [bx0, bz0 + sw, bx0 + sw, bz1 - sw], [bx1 - sw, bz0 + sw, bx1, bz1 - sw]]) {
-        piece(a, b, c, d, (p0, q0, p1, q1) => this.bm.add(flatQuad(p0, q0, p1, q1, 0.14, 2), M.sidewalk, 0xffffff));
+        piece(a, b, c, d, (p0, q0, p1, q1) => { this.bm.add(flatQuad(p0, q0, p1, q1, 0.14, 2), M.sidewalk, 0xffffff); this.curbRects.push([p0, q0, p1, q1]); });
       }
       piece(bx0, bz0 - 0.125, bx1, bz0 + 0.125, (p0, q0, p1, q1) => this.bm.add(new THREE.BoxGeometry(p1 - p0, 0.14, 0.25), M.curb, 0xffffff, (p0 + p1) / 2, 0.07, bz0));
       piece(bx0, bz1 - 0.125, bx1, bz1 + 0.125, (p0, q0, p1, q1) => this.bm.add(new THREE.BoxGeometry(p1 - p0, 0.14, 0.25), M.curb, 0xffffff, (p0 + p1) / 2, 0.07, bz1));
@@ -611,7 +631,7 @@ export class World {
       // buildings around perimeter
       const m = 7;
       const place = (x0, z0, x1, z1) => {
-        if (!this.insideRing(x0, z0, x1, z1, 5)) return; // keep clear of the motorway curve
+        if (!this.insideRing(x0, z0, x1, z1, 5) || !this.rectClear(x0, z0, x1, z1, 1.5)) return; // keep clear of roads
         const kind = kinds[Math.floor(this.rnd() * kinds.length)];
         const h = kind === 'office' ? 18 + Math.floor(this.rnd() * 4) * 9 : 9 + Math.floor(this.rnd() * 3) * 3;
         this.building(x0, z0, x1, z1, h, kind, tints[Math.floor(this.rnd() * tints.length)]);
@@ -747,13 +767,24 @@ export class World {
       this.box(x, z, 12.4, 5.2, 0, 'container');
     }
     // fences around industrial zones (visual posts + mesh panels)
-    const fence = (x0, z0, x1, z1) => {
-      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 3);
-      const ang = Math.atan2(x1 - x0, z1 - z0);
-      for (let i = 0; i <= n; i++) { const t = i / n; this.bm.add(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), M.metal, 0x8a9096, x0 + (x1 - x0) * t, 1.1, z0 + (z1 - z0) * t); }
+    // fences are built in 3 m bays; bays that would stand on a road or the roundabout are left out
+    const fenceRun = (x0, z0, x1, z1) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(x1 - x0, z1 - z0);
       const g = new THREE.PlaneGeometry(L, 2.0);
       this.fenceM.add(g, this.fenceMat, 0xffffff, (x0 + x1) / 2, 1.1, (z0 + z1) / 2, 0, ang + Math.PI / 2, 0);
       this.box((x0 + x1) / 2, (z0 + z1) / 2, 0.2, L, ang, 'fence');
+    };
+    const fence = (x0, z0, x1, z1) => {
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 3);
+      const P = (t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
+      const ok = [];
+      for (let i = 0; i < n; i++) { const [a, b] = P(i / n), [c, d] = P((i + 1) / n); ok.push(!this.onRoad(a, b, 1.2) && !this.onRoad(c, d, 1.2)); }
+      for (let i = 0; i <= n; i++) if (ok[i] || ok[i - 1]) { const [px, pz] = P(i / n); this.bm.add(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), M.metal, 0x8a9096, px, 1.1, pz); }
+      let s0 = -1;
+      for (let i = 0; i <= n; i++) {
+        if (i < n && ok[i]) { if (s0 < 0) s0 = i; }
+        else if (s0 >= 0) { const [a, b] = P(s0 / n), [c, d] = P(i / n); fenceRun(a, b, c, d); s0 = -1; }
+      }
     };
     const fc = document.createElement('canvas'); fc.width = fc.height = 64; const fx = fc.getContext('2d');
     fx.strokeStyle = 'rgba(160,170,175,0.9)'; fx.lineWidth = 2;

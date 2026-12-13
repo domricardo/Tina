@@ -4,6 +4,29 @@ import { MISSIONS, levelFromXp, xpForLevel } from './missions.js';
 import { fmtTime } from './util.js';
 import { writeSave, resetSave } from './save.js';
 
+const CAT_COL = { 'Exame': '#35d0ff', 'Docas': '#ff7a1a', 'Apertado': '#ff4d6d', 'Treino': '#34c759', 'Estacionamento': '#ffcc00', 'Marcha-atrás': '#b07cff', 'Entregas': '#4dd4ac' };
+const CAT_TIP = {
+  'Exame': 'Na prova não há linhas-guia. Faz a manobra devagar, usa os dois espelhos e para antes de tocar em qualquer cone: cada correção conta.',
+  'Docas': 'Alinha o conjunto antes de recuar: posiciona o trator em ângulo com a doca, recua pelo lado do condutor e corrige cedo com pequenos movimentos do volante.',
+  'Apertado': 'Num espaço apertado, a traseira do trator varre para fora quando viras. Vigia o espelho do lado oposto à curva e avança mais do que pensas antes de virar.',
+  'Treino': 'Sente o comprimento do conjunto: o reboque corta a curva por dentro. Abre a trajetória e acompanha o eixo traseiro do reboque no espelho.',
+  'Estacionamento': 'Para dentro da zona com o conjunto direito. Endireita o reboque nos últimos metros e confirma as duas linhas nos espelhos.',
+  'Marcha-atrás': 'Em marcha-atrás roda o volante para o lado contrário ao que queres que o reboque vá. Movimentos pequenos; se o ângulo crescer demais, avança e recomeça.',
+  'Entregas': 'Respeita os limites e os semáforos. Antecipa as curvas: entra largo, roda tarde e vigia o reboque no espelho interior da curva.',
+};
+const TIPS = [
+  'Antes de qualquer marcha-atrás, sai e observa o espaço: no jogo usa a câmara «Sair e ver».',
+  'Volante para a esquerda em marcha-atrás = traseira do reboque vai para a direita. Pensa na mão no fundo do volante.',
+  'Numa curva à direita, o reboque corta por dentro: avança até o eixo traseiro do reboque passar o passeio antes de virar.',
+  'Se o ângulo entre o trator e o reboque passar dos 45°, avança para endireitar em vez de insistir.',
+  'Mantém as rodas a rodar quando mexes o volante: rodar parado gasta pneus e direção.',
+  'Recua sempre pelo lado do condutor quando puderes: vês a manobra pelo teu espelho e pela janela.',
+  'Após engatar: puxa contra o travão do reboque (teste de tração) antes de arrancar.',
+  'Na rotunda, a traseira do reboque passa muito mais perto do separador do que a cabine: dá espaço.',
+  'Desce as rampas na mesma mudança em que as subirias e usa o retarder para não aquecer os travões.',
+  'O espelho grande-angular mostra o eixo traseiro do reboque: é a referência para passeios e cones.',
+];
+
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 
@@ -53,6 +76,7 @@ export class UI {
     switch (a) {
       case 'free': this.show('free'); break;
       case 'missions': this.show('missions'); break;
+      case 'nextUp': if (this.nextUp) { this.show('missions'); this.openBrief(this.nextUp); } break;
       case 'garage': this.show('garage'); break;
       case 'settings': this.show('settings'); break;
       case 'back': this.back(); break;
@@ -84,6 +108,13 @@ export class UI {
     $('#pf-truck').textContent = t ? t.name : '';
     const stars = Object.values(s.missions).reduce((a, m) => a + (m.stars || 0), 0);
     $('#pf-stats').innerHTML = `${s.stats.km.toFixed(1)} KM CONDUZIDOS<br>${stars} / ${MISSIONS.length * 3} ESTRELAS • ${s.stats.missions} DESAFIOS`;
+    // next suggested challenge: first unlocked one without 3 stars (unplayed first)
+    const open = MISSIONS.filter(m => lvl >= m.level);
+    const nx = open.find(m => !(s.missions[m.id] || {}).stars) || open.find(m => (s.missions[m.id] || {}).stars < 3) || null;
+    this.nextUp = nx;
+    $('#next-card').classList.toggle('hidden', !nx);
+    if (nx) { const st = (s.missions[nx.id] || {}).stars || 0; $('#nc-title').textContent = nx.title; $('#nc-sub').textContent = `${nx.cat} • ${st ? 'melhorar ' + '★'.repeat(st) : 'por fazer'}`; }
+    $('#tip-txt').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
   }
   // ---------------------------------------------------------------- free
   renderFree() {
@@ -107,22 +138,33 @@ export class UI {
   // ---------------------------------------------------------------- missions
   renderMissions() {
     const s = this.save, lvl = levelFromXp(s.xp);
-    const cats = ['Todos', 'Exame', 'Treino', 'Estacionamento', 'Marcha-atrás', 'Entregas'];
+    const cats = ['Todos', 'Exame', 'Docas', 'Apertado', 'Treino', 'Estacionamento', 'Marcha-atrás', 'Entregas'];
     const tabs = $('#mtabs'); tabs.innerHTML = '';
-    for (const c of cats) { const b = document.createElement('button'); b.textContent = c; b.classList.toggle('on', c === this.mTab); b.onclick = () => { this.mTab = c; this.game.audio.ui(); this.renderMissions(); }; tabs.appendChild(b); }
+    for (const c of cats) { const b = document.createElement('button'); const ms = c === 'Todos' ? MISSIONS : MISSIONS.filter(m => m.cat === c); b.innerHTML = `${c}<em>${ms.reduce((a, m) => a + ((s.missions[m.id] || {}).stars || 0), 0)}/${ms.length * 3}</em>`; b.classList.toggle('on', c === this.mTab); b.onclick = () => { this.mTab = c; this.game.audio.ui(); this.renderMissions(); }; tabs.appendChild(b); }
     const stars = Object.values(s.missions).reduce((a, m) => a + (m.stars || 0), 0);
     $('#stars-total').textContent = `★ ${stars} / ${MISSIONS.length * 3}`;
     const grid = $('#mgrid'); grid.innerHTML = '';
-    for (const m of MISSIONS) {
+    const order = MISSIONS.slice().sort((a, b) => a.level - b.level);
+    for (const m of order) {
       if (this.mTab !== 'Todos' && m.cat !== this.mTab) continue;
       const rec = s.missions[m.id] || {};
       const locked = lvl < m.level;
       const b = document.createElement('button');
-      b.className = 'mcard' + (locked ? ' locked' : '');
-      b.dataset.lvl = m.level;
       const st = rec.stars || 0;
-      b.innerHTML = `<div class="mc-cat">${m.cat}</div><h4>${m.title}</h4><p>${m.desc}</p>
-        <div class="mc-foot"><span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3 - st)}</i></span><span>${rec.best ? 'Recorde ' + rec.best : '+' + m.reward.cr.toLocaleString('pt-PT') + ' €'}</span></div>`;
+      b.className = 'mcard' + (locked ? ' locked' : '') + (st === 3 ? ' done' : '');
+      b.dataset.lvl = m.level;
+      b.style.setProperty('--cc', CAT_COL[m.cat] || '#ffb15c');
+      const diff = Math.min(5, m.level + (m.exam ? 1 : 0) + ((m.pullups || 9) <= 3 ? 1 : 0));
+      const tags = [];
+      if (m.exam) tags.push('<span class="ex">Prova C+E</span>');
+      if (m.timeLimit) tags.push('<span>⏱ Tempo</span>');
+      if (m.rules) tags.push('<span>Trânsito</span>');
+      if (m.drop) tags.push('<span>Desengate</span>');
+      if (m.detached) tags.push('<span>Engate</span>');
+      if (m.pullups !== undefined) tags.push(`<span>${m.pullups} correções</span>`);
+      b.innerHTML = `<div class="mc-cat">${m.cat}<span class="mc-diff">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= diff ? 'on' : ''}"></i>`).join('')}</span></div><h4>${m.title}</h4><p>${m.desc}</p>
+        <div class="mc-tags">${tags.slice(0, 3).join('')}</div>
+        <div class="mc-foot"><span class="st">${'★'.repeat(st)}<i>${'★'.repeat(3 - st)}</i></span><span>${locked ? '' : rec.best ? 'Recorde ' + rec.best : '+' + m.reward.cr.toLocaleString('pt-PT') + ' €'}</span></div>`;
       b.onclick = () => { this.game.audio.ui(); if (locked) { this.game.toastMenu(`Desbloqueia no nível ${m.level}`); return; } this.openBrief(m); };
       grid.appendChild(b);
     }
@@ -132,6 +174,7 @@ export class UI {
     $('#b-cat').textContent = m.cat;
     $('#b-title').textContent = m.title;
     $('#b-desc').textContent = m.desc;
+    $('#b-tip').innerHTML = CAT_TIP[m.cat] ? '<b>Dica:</b> ' + CAT_TIP[m.cat] : '';
     const rec = this.save.missions[m.id] || {};
     const tr = TRAILERS[m.trailer];
     $('#b-info').innerHTML = `
@@ -146,7 +189,7 @@ export class UI {
     this.modal('brief', true);
   }
   // ---------------------------------------------------------------- results
-  showResults(r, def) {
+  showResults(r, def, replay) {
     $('#r-stars').innerHTML = '★'.repeat(r.stars) + '<i>' + '★'.repeat(3 - r.stars) + '</i>';
     $('#r-title').textContent = r.success ? 'Desafio concluído!' : 'Desafio falhado';
     $('#r-sub').textContent = r.success ? `${def.title} • ${fmtTime(r.time)}` : r.reason;
@@ -154,6 +197,8 @@ export class UI {
     $('#r-reward').innerHTML = r.success ? `<span style="color:#ffcc00">+${r.credits.toLocaleString('pt-PT')} €</span><span style="color:#35d0ff">+${r.xp} XP</span>${r.levelUp ? '<span style="color:#34c759">NOVO NÍVEL ' + r.levelUp + '!</span>' : ''}` : '';
     $('#r-next').style.display = r.success ? '' : 'none';
     this.modal('results', true);
+    const cv = $('#r-canvas');
+    if (replay && cv) requestAnimationFrame(() => replay.drawReplay(cv, replay));
   }
   // ---------------------------------------------------------------- garage
   renderGarage() {
@@ -228,11 +273,12 @@ export class UI {
     const sim = sec('Simulação (treino para a vida real)');
     row(sim, 'Modo', seg('sim', [['real', 'Realista'], ['arcade', 'Arcade']], (v) => { if (g.phys) { g.phys.realistic = v === 'real'; } g.controls.applyMode(); }));
     const info = document.createElement('div'); info.className = 'set-note';
-    info.textContent = 'Realista: arranque com chave e pressão de ar, volante com 4,4 voltas, auto-centragem só em andamento, engate com linhas e apoios, capotamento, regras de trânsito completas e exames só com vista de cabine.';
+    info.textContent = 'Realista: arranque com chave e pressão de ar, volante com 4,4 voltas, auto-centragem só em andamento, engate com linhas e apoios, deteção de passeios, regras de trânsito completas e exames só com vista de cabine.';
     sim.appendChild(info);
     row(sim, 'Pedal de embraiagem (caixa manual, pode ir abaixo)', tog('clutch', (v) => { if (g.phys) g.phys.clutchManual = v; g.controls.applyMode(); }));
     row(sim, 'Exames: só vista de cabine + retrovisores', tog('examCockpit'));
     row(sim, 'Retrovisores seguem o reboque (ajuda)', tog('mirrorFollow', (v) => { g.mirrors.follow = v; }));
+    row(sim, 'Linhas-guia de marcha-atrás (fora dos exames)', tog('guide'));
     row(sim, 'Retrovisores (arrasta o espelho no ecrã para ajustar)', btn('Repor posição', () => { g.mirrors.adj = { L: { yaw: 0, pitch: 0 }, R: { yaw: 0, pitch: 0 } }; s.mirrorAdj = null; this.persist(); g.audio.ui(); }));
     const ctl = sec('Condução e controlos');
     row(ctl, 'Caixa de velocidades', seg('transmission', [['auto', 'Automática'], ['manual', 'Manual']], (v) => g.phys && g.phys.setAuto(v === 'auto')));
