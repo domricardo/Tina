@@ -543,12 +543,14 @@ class Game {
     const p = this.phys, t = p.trailer;
     if (p.canCouple()) return 'couple';
     if (!t || !t.attached || Math.abs(p.v) > 0.3) return null;
-    if (!p.realistic) return p.parking && !this.mission ? 'decouple' : null;
+    // uncoupling is allowed in free mode and in the drop phase of a "leave the trailer" mission
+    const canDrop = !this.mission || !!this.mission.dropPhase;
+    if (!p.realistic) return p.parking && canDrop ? 'decouple' : null;
     if (t.legsT !== t.legsTarget) return 'legsBusy';
     if (t.flow === 'decoupling') return t.legsT > 0 ? 'legsDown' : (t.lines ? 'linesOff' : 'decouple');
     if (!t.lines) return 'lines';
     if (t.legsT < 1) return 'legsUp';
-    return p.parking && !this.mission ? 'legsDown' : null;
+    return p.parking && canDrop ? 'legsDown' : null;
   }
   handleEdges(e) {
     const p = this.phys;
