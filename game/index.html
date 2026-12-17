@@ -13,14 +13,19 @@
 
 <!-- ============ HUD ============ -->
 <div id="hud" class="hidden">
-  <div id="mission-bar"><div class="mt"></div><div class="mo"></div><div class="mstats"><span class="mtime">0:00</span><span class="mscore"></span></div></div>
-  <div id="nav"><div class="arr"><svg viewBox="0 0 24 24"><path d="M12 2l7 18-7-4-7 4z"/></svg></div><div class="nd">0 m</div><div class="nl"></div></div>
+  <div id="vignette"></div>
+  <div id="mission-bar">
+    <div id="nav"><div class="arr"><svg viewBox="0 0 24 24"><path d="M12 2l7 18-7-4-7 4z"/></svg></div><div class="nd">0 m</div><div class="nl"></div></div>
+    <div class="mb-main"><div class="mt"></div><div class="mo"></div></div>
+    <div class="mstats"><span class="mtime">0:00</span><span class="mscore"></span><div class="spops"></div></div>
+  </div>
   <canvas id="minimap"></canvas>
   <canvas id="cluster"></canvas>
   <div id="limit-sign">50</div>
   <div id="toasts"></div>
   <div id="hint" style="display:none"></div>
   <div id="camname"></div>
+  <div id="banner"><small></small><b></b><span></span></div>
   <div id="fps"></div>
 </div>
 <div id="controls" class="hidden"></div>

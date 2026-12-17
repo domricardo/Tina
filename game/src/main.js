@@ -210,8 +210,10 @@ class Game {
     this.rec = new Recorder();
     this.curbs = new CurbChecker(this.world);
     this.controls.showCouple(null);
-    this.hud.toast(this.phys.realistic ? 'Liga o motor (botão CHAVE), mete D e solta o travão (P)' : (this.mission ? 'Solta o travão de estacionamento (P) para começar' : 'Bom trabalho na estrada!'), 'good');
-    this.showCamName();
+    const d = this.mission && this.mission.def;
+    this.hud.banner(d ? (d.exam ? 'PROVA C+E • ' : '') + d.cat.toUpperCase() : 'MODO LIVRE', title,
+      this.phys.realistic ? 'Liga o motor (CHAVE), mete D e solta o travão (P)' : (d ? 'Solta o travão de estacionamento (P) para começar' : 'Bom trabalho na estrada!'));
+    this.showCamName(true);
   }
   restart() {
     $('#pause').classList.remove('show');
@@ -245,6 +247,7 @@ class Game {
     this.free = null;
   }
   quitToMenu(screen = 'menu') {
+    if (this.beacon) this.beacon.visible = false;
     $('#pause').classList.remove('show');
     $('#results').classList.remove('show');
     if (this.free) this.finishFreeSession();
@@ -282,6 +285,9 @@ class Game {
       this.audio.success();
     } else this.audio.fail();
     writeSave(s);
+    this.hud.banner(res.success ? '★'.repeat(res.stars) + '☆'.repeat(3 - res.stars) : 'DESAFIO', res.success ? (res.stars === 3 ? 'PERFEITO!' : 'CONCLUÍDO!') : 'FALHADO', res.success ? res.score + ' pontos' : res.reason, res.success ? 'win' : 'lose');
+    if (res.success) this.hud.flash('good'); else this.hud.flash('hit');
+    this.beacon.visible = false;
     this.state = 'ending';
     this.phys.parking = true;
     setTimeout(() => {
@@ -314,7 +320,44 @@ class Game {
     document.body.appendChild(t);
     setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3200);
   }
-  showCamName() {
+  // tall light column over the current target, visible from far away; fades out when close
+  buildBeacon() {
+    const g = new THREE.Group();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { col: { value: new THREE.Color(0x35d0ff) }, a: { value: 1 }, t: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 col; uniform float a; uniform float t; varying vec2 vUv; void main(){ float f = pow(1.0 - vUv.y, 1.6); float edge = 1.0 - abs(vUv.x * 2.0 - 1.0); float band = 0.75 + 0.25 * sin(vUv.y * 40.0 - t * 4.0); gl_FragColor = vec4(col * (1.0 + f), f * a * band * (0.35 + 0.65 * edge)); }',
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    });
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 60, 20, 1, true), mat);
+    col.position.y = 30; g.add(col);
+    const chev = new THREE.Mesh(new THREE.ConeGeometry(1.4, 2.4, 4), new THREE.MeshBasicMaterial({ color: 0x35d0ff, transparent: true, fog: false }));
+    chev.rotation.x = Math.PI; g.add(chev);
+    g.userData = { mat, chev };
+    g.visible = false; g.renderOrder = 4;
+    this.scene.add(g);
+    return g;
+  }
+  updateBeacon(dt) {
+    const b = this.beacon || (this.beacon = this.buildBeacon());
+    const run = this.mission, tgt = run && run.state === 'running' ? run.target : null;
+    const exam = run && run.def.exam && !run.def.road;
+    if (!tgt || exam) { b.visible = false; return; }
+    const p = this.phys, dist = Math.hypot(tgt.x - p.x, tgt.z - p.z);
+    const a = clamp((dist - 22) / 30, 0, 1);
+    b.visible = a > 0.01;
+    if (!b.visible) return;
+    const u = b.userData, park = tgt.label === 'Destino';
+    u.mat.uniforms.col.value.setHex(park ? 0x34c759 : 0x35d0ff); u.chev.material.color.setHex(park ? 0x34c759 : 0x35d0ff);
+    u.mat.uniforms.a.value = a; u.mat.uniforms.t.value += dt; u.chev.material.opacity = a;
+    b.position.set(tgt.x, this.world.heightAt ? this.world.heightAt(tgt.x, tgt.z) : 0, tgt.z);
+    u.chev.position.y = 14 + Math.sin(this.time * 2.5) * 1.2; u.chev.rotation.y += dt * 1.5;
+  }
+  // mirrors stay full size in the cab; outside views get compact mirrors so the scene has room
+  mirrorScale() { return !this.rig || this.rig.mode === 'cockpit' || this.rig.mode === 'goal' ? 1 : 0.7; }
+  showCamName(silent) {
+    if (this._mScale !== this.mirrorScale()) { this._mScale = this.mirrorScale(); this.onResize(); }
+    if (silent) return;
     const el = $('#camname'); el.textContent = CAM_NAMES[this.rig.mode]; el.classList.add('show');
     clearTimeout(this._camT); this._camT = setTimeout(() => el.classList.remove('show'), 900);
   }
@@ -348,7 +391,7 @@ class Game {
     const W = window.innerWidth, H = window.innerHeight;
     this.renderer.setSize(W, H, false);
     this.camera.aspect = W / H; this.camera.updateProjectionMatrix();
-    this.mirrors.layout(W, H);
+    this.mirrors.layout(W, H, this.mirrorScale());
     if (this.studio) { this.studio.cam.aspect = W / H; this.studio.cam.updateProjectionMatrix(); }
     this.hud && this.hud.resize();
   }
@@ -499,6 +542,7 @@ class Game {
       this.rec.mark('curb', k.x, k.z);
     }
     this.rec.update(dt, p);
+    this.updateBeacon(dt);
     // reverse guide lines (training aid, never in exams)
     {
       const exam = this.mission && this.mission.def.exam;

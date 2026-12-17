@@ -69,6 +69,26 @@ export class HUD {
     setTimeout(() => el.remove(), 2800);
     while (this.toasts.children.length > 4) this.toasts.firstChild.remove();
   }
+  // floating score change next to the mission score, plus a coloured screen-edge flash
+  scorePop(delta, label) {
+    const box = this.bar.querySelector('.spops'); if (!box) return;
+    const el = document.createElement('div');
+    el.className = 'spop ' + (delta < 0 ? 'neg' : 'pos');
+    el.textContent = (delta > 0 ? '+' : '−') + Math.abs(Math.round(delta)) + (label ? '  ' + label : '');
+    box.appendChild(el); setTimeout(() => el.remove(), 1400);
+    const sc = this.bar.querySelector('.mscore');
+    if (delta < 0) { sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump'); }
+    this.flash(delta < 0 ? 'hit' : 'good');
+  }
+  flash(kind) {
+    const v = this.vig || (this.vig = document.getElementById('vignette'));
+    v.classList.remove('hit', 'good'); void v.offsetWidth; v.classList.add(kind);
+  }
+  banner(top, title, sub, kind = '') {
+    const b = document.getElementById('banner');
+    b.querySelector('small').textContent = top || ''; b.querySelector('b').textContent = title || ''; b.querySelector('span').textContent = sub || '';
+    b.className = ''; void b.offsetWidth; b.className = 'show ' + kind;
+  }
   hint(msg) {
     if (this._hint === msg) return;
     this._hint = msg;

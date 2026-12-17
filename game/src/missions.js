@@ -530,6 +530,7 @@ export class MissionRun {
     const last = this.penalties.find(p => p.type === type);
     if (last) { last.pts += pts; last.count++; } else this.penalties.push({ type, pts, msg, count: 1 });
     this.game.hud.toast(`${msg}  −${pts}`, 'bad');
+    this.game.hud.scorePop(-pts);
     this.game.audio.penalty();
   }
   update(dt, phys) {
@@ -603,7 +604,7 @@ export class MissionRun {
       if (Math.hypot(px - g.position.x, pz - g.position.z) < r) {
         if (d.reverseGates && phys.v > 0.2) { /* must be reversing */ }
         else {
-          this.cp++; this.game.audio.checkpoint();
+          this.cp++; this.game.audio.checkpoint(); this.game.hud.flash('good');
           this.game.hud.toast(this.cp < this.gates.length ? `Ponto ${this.cp}/${this.gates.length}` : (d.park ? 'Dirige-te ao destino' : 'Concluído!'), 'good');
           this.updateGateVis();
           if (this.cp >= this.gates.length && !d.park) return this.complete();

@@ -10,7 +10,7 @@ export class CameraRig {
     this.cam = camera;
     this.mode = 'chase';
     this.yaw = 0; this.pitch = 0; // user look offsets
-    this.dist = { chase: 24, near: 13, top: 34, goal: 11 };
+    this.dist = { chase: 26, near: 13, top: 34, goal: 11 };
     this.pos = new THREE.Vector3(0, 10, -20);
     this.look = new THREE.Vector3();
     this.idle = 0;
@@ -69,10 +69,17 @@ export class CameraRig {
       this.pitch = clamp(this.pitch, -0.35, 1.1);
       const d = this.dist[this.mode];
       const yaw = this.camH + Math.PI + this.yaw;
-      const elev = (this.mode === 'chase' ? 0.26 : 0.42) + this.pitch;
-      const cx = t && this.mode === 'chase' ? (phys.x + t.kx) / 2 - Math.sin(t.h) * 2 : phys.x + sx * 2.5;
-      const czz = t && this.mode === 'chase' ? (phys.z + t.kz) / 2 - Math.cos(t.h) * 2 : phys.z + cz * 2.5;
-      target.set(cx, 2.4 + (phys.y || 0), czz);
+      const elev = (this.mode === 'chase' ? 0.3 : 0.42) + this.pitch;
+      // aim ahead of the cab when driving forward (see the road over the trailer), at the trailer when reversing
+      const rev = phys.v < -0.3 || phys.gear < 0;
+      this.aim = snap ? (rev ? 0 : 1) : damp(this.aim === undefined ? 1 : this.aim, rev ? 0 : 1, 1.6, dt);
+      let cx, czz;
+      if (t && this.mode === 'chase') {
+        const mx = (phys.x + t.kx) / 2 - Math.sin(t.h) * 2, mz = (phys.z + t.kz) / 2 - Math.cos(t.h) * 2;
+        const fx = phys.x + sx * 6, fz = phys.z + cz * 6;
+        cx = mx + (fx - mx) * this.aim * 0.75; czz = mz + (fz - mz) * this.aim * 0.75;
+      } else { cx = phys.x + sx * (2.5 + this.aim * 2); czz = phys.z + cz * (2.5 + this.aim * 2); }
+      target.set(cx, 2.0 + (phys.y || 0), czz);
       const desired = this._w.set(target.x + Math.sin(yaw) * Math.cos(elev) * d, target.y + Math.sin(elev) * d + 1.5, target.z + Math.cos(yaw) * Math.cos(elev) * d);
       if (snap) this.pos.copy(desired); else this.pos.lerp(desired, 1 - Math.exp(-8 * dt));
       this.pos.y = Math.max(0.6, this.pos.y);

@@ -84,9 +84,9 @@ export class Mirrors {
     for (const k of ['L', 'R']) { const r = this.screenRects[k]; if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return k; }
     return null;
   }
-  layout(W, H) {
-    // big mirror assemblies in the top corners, scaled to screen
-    const h = Math.round(clamp(H * 0.45, 110, 340));
+  layout(W, H, scale = 1) {
+    // big mirror assemblies in the top corners, scaled to screen (smaller in the exterior views)
+    const h = Math.round(clamp(H * 0.45 * scale, 80, 340));
     const w = Math.round(h * 1.0);
     const m = Math.round(H * 0.02);
     this.rect = { w, h };
