@@ -349,7 +349,9 @@ class Game {
     const exam = run && run.def.exam && !run.def.road;
     if (!tgt || exam) { b.visible = false; return; }
     const p = this.phys, dist = Math.hypot(tgt.x - p.x, tgt.z - p.z);
-    const a = clamp((dist - 22) / 30, 0, 1);
+    // fade near the truck and near the camera (never draw it across the screen when the camera passes by)
+    const cd = Math.hypot(tgt.x - this.camera.position.x, tgt.z - this.camera.position.z);
+    const a = clamp((dist - 22) / 30, 0, 1) * clamp((cd - 8) / 14, 0, 1);
     b.visible = a > 0.01;
     if (!b.visible) return;
     const u = b.userData, park = tgt.label === 'Destino';

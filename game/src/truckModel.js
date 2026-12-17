@@ -330,8 +330,10 @@ export function buildTractor(spec, custom = {}, opts = {}) {
   if (st.spoiler) {
     const shp = new THREE.Shape(); shp.moveTo(0, 0); shp.lineTo(-1.4, 0); shp.lineTo(-1.4, 0.75); shp.lineTo(-0.9, 0.75); shp.lineTo(0, 0.05);
     const eg = new THREE.ExtrudeGeometry(shp, { depth: W - 0.2, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 });
-    eg.rotateY(-Math.PI / 2); eg.translate(-(W - 0.2) / 2, 0, 0);
-    B.add(eg, paint, 0, y3 - 0.05, zf - 0.1, 0, Math.PI, 0);
+    // after the rotation the profile runs along -z (low edge at the windscreen, tall edge towards the back)
+    // and the extrusion along -x: centre it across the cab
+    eg.rotateY(-Math.PI / 2); eg.translate((W - 0.2) / 2, 0, 0);
+    B.add(eg, paint, 0, y3 - 0.05, zf - 0.1, 0, 0, 0);
   }
   // sun visor
   if (acc.has('visor') || st.roof !== 'high') B.box(mm.dark, W - 0.05, 0.05, 0.42, 0, y2 + 0.05, zf + 0.1, 0.02, 0.18, 0, 0);
