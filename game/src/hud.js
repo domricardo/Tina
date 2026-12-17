@@ -160,31 +160,31 @@ export class HUD {
     // eco band
     c.lineWidth = 2.5; c.strokeStyle = '#34c759'; c.beginPath(); c.arc(cx, cy, r - 7, a0 + (a1 - a0) * (1000 / 2500), a0 + (a1 - a0) * (1450 / 2500)); c.stroke();
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `800 ${Math.round(h * 0.3)}px Roboto, sans-serif`;
+    c.font = `800 ${Math.round(h * 0.3)}px 'Barlow Condensed', Roboto, sans-serif`;
     c.fillText(p.gearLabel, cx, cy - 2);
-    c.font = `600 ${Math.round(h * 0.11)}px Roboto, sans-serif`; c.fillStyle = '#9aa4ae';
+    c.font = `600 ${Math.round(h * 0.11)}px 'Barlow Condensed', Roboto, sans-serif`; c.fillStyle = '#9aa4ae';
     if (!p.engineOn) { c.fillStyle = '#ff3b30'; c.fillText(p.cranking > 0 ? 'A ARRANCAR' : 'MOTOR OFF', cx, cy + r * 0.62); }
     else c.fillText(Math.round(p.rpm) + ' rpm', cx, cy + r * 0.62);
     // speed
     const sx = h * 1.05 + (w - h * 1.05) * 0.32;
     c.textAlign = 'center';
-    c.font = `800 ${Math.round(h * 0.46)}px Roboto, sans-serif`; c.fillStyle = '#fff';
+    c.font = `800 ${Math.round(h * 0.46)}px 'Barlow Condensed', Roboto, sans-serif`; c.fillStyle = '#fff';
     c.fillText(Math.round(p.speedKmh), sx, h * 0.44);
-    c.font = `600 ${Math.round(h * 0.12)}px Roboto, sans-serif`; c.fillStyle = '#9aa4ae';
+    c.font = `600 ${Math.round(h * 0.12)}px 'Barlow Condensed', Roboto, sans-serif`; c.fillStyle = '#9aa4ae';
     c.fillText('km/h', sx, h * 0.74);
     c.fillText((p.auto ? 'AUTO' : 'MANUAL') + (p.limiter ? ' • LIM' : ''), sx, h * 0.88);
     // air pressure gauge (bar)
     const aw = h * 0.5, ax = sx - aw / 2, ay = h * 0.06;
     c.fillStyle = 'rgba(255,255,255,0.1)'; c.fillRect(ax, ay, aw, h * 0.035);
     c.fillStyle = p.air < 5.5 ? '#ff3b30' : '#34c759'; c.fillRect(ax, ay, aw * clamp(p.air / 8.5, 0, 1), h * 0.035);
-    c.font = `700 ${Math.round(h * 0.085)}px Roboto, sans-serif`; c.fillStyle = p.air < 5.5 ? '#ff6b60' : '#9aa4ae';
+    c.font = `700 ${Math.round(h * 0.085)}px 'Barlow Condensed', Roboto, sans-serif`; c.fillStyle = p.air < 5.5 ? '#ff6b60' : '#9aa4ae';
     c.textAlign = 'left'; c.fillText(p.air.toFixed(1) + ' bar', ax + aw + 4, ay + h * 0.02); c.textAlign = 'center';
     // indicators column
     const ix = w - (w - h * 1.05) * 0.3, iy = h * 0.2, gap = h * 0.2;
     const icon = (x, y, on, col, txt) => {
       c.fillStyle = on ? col : 'rgba(255,255,255,0.08)';
       rr(c, x - h * 0.13, y - h * 0.08, h * 0.26, h * 0.16, 4); c.fill();
-      c.fillStyle = on ? '#000' : 'rgba(255,255,255,0.35)'; c.font = `800 ${Math.round(h * 0.1)}px Roboto, sans-serif`; c.fillText(txt, x, y + 1);
+      c.fillStyle = on ? '#000' : 'rgba(255,255,255,0.35)'; c.font = `800 ${Math.round(h * 0.1)}px 'Barlow Condensed', Roboto, sans-serif`; c.fillText(txt, x, y + 1);
     };
     const blink = Math.floor(this.t * 2.6) % 2 === 0;
     icon(ix - h * 0.3, iy, p.parking, '#ff3b30', 'P');
@@ -245,7 +245,7 @@ export class HUD {
     // north marker on rim
     const [nx, ny] = [-(rz * 1), -(fz * 1)]; // screen dir of world +z: (rz, -fz)
     const len = Math.hypot(rz, fz) || 1;
-    c.fillStyle = '#ff3b30'; c.font = `800 ${Math.round(W * 0.1)}px Roboto, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#ff3b30'; c.font = `800 ${Math.round(W * 0.1)}px 'Barlow Condensed', Roboto, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText('N', W / 2 + (rz / len) * (W / 2 - W * 0.09), H / 2 - (fz / len) * (H / 2 - W * 0.09));
   }
 }

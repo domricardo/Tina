@@ -23,6 +23,11 @@ const STEP = 1 / 120;
 
 class Game {
   async init() {
+    // bundled fonts (offline): make sure canvas text uses them from the first frame
+    if (document.fonts && document.fonts.load) {
+      const f = ["800 20px 'Barlow Condensed'", "700 20px 'Barlow Condensed'", "600 20px 'Barlow Condensed'", '600 20px Inter'].map(x => document.fonts.load(x).catch(() => null));
+      await Promise.race([Promise.all(f), new Promise(r => setTimeout(r, 1500))]);
+    }
     this.save = loadSave();
     const S = this.settings = this.save.settings;
     const q = QUALITY[S.quality] || QUALITY.high;
@@ -402,7 +407,7 @@ class Game {
     sc.background = new THREE.Color(0x0d0f12);
     sc.environment = this.scene.environment;
     sc.environmentIntensity = 0.6;
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 64), new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.35, metalness: 0.3 }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 64), new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.72, metalness: 0.1 }));
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
     const ring = new THREE.Mesh(new THREE.RingGeometry(7.6, 7.8, 96), new THREE.MeshBasicMaterial({ color: 0xff7a1a }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; sc.add(ring);
@@ -415,7 +420,7 @@ class Game {
       const lamp = new THREE.Mesh(new THREE.BoxGeometry(4, 0.15, 0.6), new THREE.MeshBasicMaterial({ color: 0xfff3e0 }));
       lamp.position.set(Math.cos(a) * 14, 12, Math.sin(a) * 14); lamp.lookAt(0, 12, 0); sc.add(lamp);
     }
-    const key = new THREE.SpotLight(0xffffff, 900, 60, 0.6, 0.5, 1.6);
+    const key = new THREE.SpotLight(0xffffff, 700, 60, 0.6, 0.8, 1.6);
     key.position.set(8, 14, 10); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); sc.add(key);
     const rim = new THREE.SpotLight(0xffb070, 500, 60, 0.7, 0.6, 1.6); rim.position.set(-10, 8, -10); sc.add(rim);
     sc.add(new THREE.HemisphereLight(0xcfd8e6, 0x202020, 0.6));
@@ -499,6 +504,7 @@ class Game {
     else if (p.parking && inp.throttle > 0.1) hint = 'Solta o travão de estacionamento (P)';
     else if (p.gear === 0 && inp.throttle > 0.1) hint = p.auto ? 'Ponto morto (N): seta ▲ = D (frente), seta ▼ = R (trás)' : (p.clutchManual ? 'Carrega na embraiagem e engrena uma mudança' : 'Engrena uma mudança (seta para cima)');
     else if (p.canCouple()) hint = 'Alinhado! Toca em ENGATAR';
+    if (ending) hint = null;
     this.hud.hint(hint);
     this.controls.showCouple(this.coupleMode());
     // blinker auto-cancel
@@ -605,7 +611,7 @@ class Game {
       if (r === 'air') { this.hud.toast(`Pressão de ar insuficiente (${p.air.toFixed(1)} bar). Espera com o motor ligado.`, 'bad'); this.audio.penalty(); }
       else this.audio.parkBrake(p.parking);
     }
-    if (e.engine) {
+    if (e.engine && p.realistic) {
       if (p.engineOn) { if (Math.abs(p.v) < 0.5) { p.stopEngine(); this.hud.toast('Motor desligado'); } }
       else { const r = p.startEngine(); if (r === 'gear') this.hud.toast(p.clutchManual && !p.auto ? 'Põe em ponto morto ou carrega a fundo na embraiagem' : 'Põe a caixa em ponto morto (N) para ligar o motor', 'bad'); }
     }

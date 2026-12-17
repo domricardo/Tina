@@ -86,7 +86,7 @@ export class UI {
       case 'resume': g.resume(); break;
       case 'restart': this.modal('results', false); g.restart(); break;
       case 'quit': this.modal('results', false); g.quitToMenu(); break;
-      case 'next': this.modal('results', false); { const i = MISSIONS.indexOf(g.lastMissionDef); const n = MISSIONS[i + 1]; if (n && levelFromXp(this.save.xp) >= n.level) g.startMission(n); else g.quitToMenu('missions'); } break;
+      case 'next': this.modal('results', false); { const ord = MISSIONS.slice().sort((a, b) => a.level - b.level); const i = ord.indexOf(g.lastMissionDef); const n = ord[i + 1]; if (n && levelFromXp(this.save.xp) >= n.level) g.startMission(n); else g.quitToMenu('missions'); } break;
       case 'pauseSettings': this.fromPause = true; this.modal('pause', false); this.show('settings', false); break;
       case 'editLayout': this.modal('pause', false); this.startEditor(); break;
       case 'edMinus': g.controls.scaleSelected(1 / 1.1); break;

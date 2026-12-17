@@ -182,7 +182,7 @@ export function drawReplay(canvas, data) {
     c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke();
   }
   // legend
-  c.font = '600 10px Roboto, sans-serif'; c.textBaseline = 'middle';
+  c.font = '600 10px Inter, Roboto, sans-serif'; c.textBaseline = 'middle';
   const leg = [['#35d0ff', 'Trator'], ['#ff8a1f', 'Reboque (grosso = ré)'], ['#ff3b30', 'Colisão'], ['#ffcc00', 'Passeio']];
   const rows = [[]]; let lx = 8;
   for (const l of leg) { const w = c.measureText(l[1]).width + 24; if (lx + w > W - 4 && rows[rows.length - 1].length) { rows.push([]); lx = 8; } rows[rows.length - 1].push([l, lx]); lx += w; }

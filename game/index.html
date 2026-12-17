@@ -35,6 +35,7 @@
   <div class="logo big"><span class="l1">ROTA</span><span class="l2">PESADA</span><small>TRUCK SIMULATOR</small></div>
   <div class="loadbar"><i></i></div>
   <div class="loadtxt">A preparar o mundo…</div>
+  <div class="load-foot">Treino de manobras C+E • funciona offline</div>
 </div>
 
 <!-- ============ MAIN MENU ============ -->
@@ -56,7 +57,7 @@
   </div>
   <button class="next-card glass" id="next-card" data-act="nextUp"><small>CONTINUAR</small><b id="nc-title">—</b><span id="nc-sub"></span><i>›</i></button>
   <div class="tip-card" id="tip-card"><b>DICA DO INSTRUTOR</b><span id="tip-txt"></span></div>
-  <div class="version">v1.0 • offline</div>
+  <div class="version">v1.2 • offline</div>
 </div>
 
 <!-- ============ FREE SETUP ============ -->
@@ -130,14 +131,18 @@
 
 <!-- ============ PAUSE ============ -->
 <div id="pause" class="modal">
-  <div class="glass mbox narrow">
-    <h2>Pausa</h2>
+  <div class="glass mbox narrow pause-box">
+    <div class="p-head"><small>JOGO EM PAUSA</small><h2>Pausa</h2></div>
     <div class="pause-info" id="pause-info"></div>
-    <button class="mbtn2" data-act="resume">Continuar</button>
-    <button class="mbtn2" data-act="restart">Reiniciar</button>
-    <button class="mbtn2" data-act="pauseSettings">Definições</button>
-    <button class="mbtn2" data-act="editLayout">Editar controlos</button>
-    <button class="mbtn2 danger" data-act="quit">Sair para o menu</button>
+    <button class="mbtn2 primary" data-act="resume"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Continuar</span></button>
+    <div class="p-row">
+      <button class="mbtn2" data-act="restart"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 11-5 5H5a7 7 0 107-7z"/></svg><span>Reiniciar</span></button>
+      <button class="mbtn2" data-act="pauseSettings"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm8.5 4l2-1.6-2-3.5-2.4.9a7 7 0 00-2-1.2L15.7 4h-4l-.4 2.6a7 7 0 00-2 1.2l-2.4-.9-2 3.5 2 1.6a7 7 0 000 2.2l-2 1.6 2 3.5 2.4-.9a7 7 0 002 1.2l.4 2.6h4l.4-2.6a7 7 0 002-1.2l2.4.9 2-3.5-2-1.6a7 7 0 000-2.2z"/></svg><span>Definições</span></button>
+    </div>
+    <div class="p-row">
+      <button class="mbtn2" data-act="editLayout"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm3 5h10v2H7zm-3 5h16v2H4z"/></svg><span>Controlos</span></button>
+      <button class="mbtn2 danger" data-act="quit"><svg viewBox="0 0 24 24"><path d="M10 17l1.4-1.4L8.8 13H20v-2H8.8l2.6-2.6L10 7l-5 5zM4 3h8v2H4v14h8v2H4a2 2 0 01-2-2V5a2 2 0 012-2z"/></svg><span>Sair</span></button>
+    </div>
   </div>
 </div>
 
